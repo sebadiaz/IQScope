@@ -57,6 +57,8 @@ jobs:
         run: python scripts/rds_reference.py
       - name: Verify collective SITOR-B copies and NAVTEX text from original IQ
         run: python scripts/navtex_reference.py
+      - name: Check RS41 published byte vectors and numeric fields (not an original RF test)
+        run: python scripts/rs41_vectors_reference.py
       - run: python tests/browser_smoke.py
         env:
           NO_PROXY: 127.0.0.1,localhost
@@ -138,6 +140,7 @@ jobs:
             corpus-cache/navtex/results/sitor-*-text.txt
             corpus-cache/navtex/results/sitor-*-received-symbols.bin
             corpus-cache/navtex/results/navtex-message-*.txt
+            corpus-cache/rs41-vectors/proof.json
             corpus-cache/iq-file-scan/provenance.json
             corpus-cache/iq-file-scan/window-*/report.json
             corpus-cache/iq-file-scan/window-*/fm-afsk-frames.json

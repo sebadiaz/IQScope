@@ -823,6 +823,11 @@ Le tableau décrit des cibles et des candidats à auditer, pas des intégrations
 | Radar et impulsions | FMCW, pulsé et formes documentées | Caractéristiques de forme d'onde, périodicités et spectres | DSP interne ; distance/vitesse uniquement avec contexte et référence adaptés |
 | Signaux propriétaires ou militaires | Formes connues et documentées, bursts, hopping, étalement | Caractérisation et décodage seulement si informations suffisantes | Recherche ouverte par famille, sans promesse de déchiffrement ni support global |
 
+RS41 dispose d’un prototype GFSK à 4800 bauds : blocs à CRC de données,
+identifiant/compteur déclarés, conversion ECEF/WGS84 et vitesse, mesures brutes.
+Voir [le périmètre RS41](RS41.md). Les parités Reed-Solomon ne sont ni vérifiées
+ni corrigées ; calibration météo et test sur l’IQ original restent à terminer.
+
 SITOR-B collectif dispose d’un récepteur IQ FSK natif à 100 bauds : mots CCIR
 476 à rapport constant et copies espacées de cinq symboles ; cadrage NAVTEX
 partiel/complet et export des copies reçues. Voir [le périmètre NAVTEX](NAVTEX.md).

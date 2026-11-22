@@ -52,7 +52,7 @@ class WebTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn('SDR en direct',page.text)
         self.assertIn("default-src 'self'",page.headers['content-security-policy'])
         data = (await self.client.get('/api/capabilities')).json()
-        self.assertEqual(len(data['decoders']),21)
+        self.assertEqual(len(data['decoders']),22)
         self.assertEqual(next(d for d in data['decoders'] if d['id']=='afsk1200_fm_ax25')['family'], 'NBFM / AFSK1200 / AX.25')
         self.assertEqual(next(d for d in data['decoders'] if d['id']=='pocsag')['family'], 'POCSAG paging')
 
@@ -139,6 +139,23 @@ class WebTests(unittest.IsolatedAsyncioTestCase):
                          bytes(s['code'] for s in candidate['received_symbols']))
         self.assertEqual(trial['source_window_reference']['start_sample'],0)
         self.assertNotIn('frames',trial)
+
+    async def test_automatic_rs41_iq_position_and_received_exports(self):
+        from test_rs41 import fixture,WIRE
+        from iqscope_rs41 import whiten
+        x,fs=fixture()
+        identifier=(await self.client.post('/api/uploads',content=x.astype('<c8').tobytes(),headers=HEADERS)).json()['upload_id']
+        response=await self.client.post('/api/analyses',json={'upload_id':identifier,'sample_rate':fs},headers=HEADERS)
+        job=await self.wait_job(response.json()['id'],attempts=500)
+        self.assertEqual(job['status'],'completed',job.get('error'))
+        trial=next(t for t in job['result']['wideband_trials'] if t['decoder']=='rs41_gfsk')
+        self.assertEqual(trial['frames'][0]['fields']['sonde_id'],'K1930293')
+        self.assertAlmostEqual(trial['frames'][0]['fields']['latitude_deg'],46.04934,delta=1e-5)
+        base=f"/api/jobs/{job['id']}/artifacts/"
+        self.assertEqual((await self.client.get(base+trial['artifact'])).json(),trial)
+        self.assertEqual((await self.client.get(base+trial['frames'][0]['wire_artifact'])).content,WIRE)
+        self.assertEqual((await self.client.get(base+trial['frames'][0]['descrambled_artifact'])).content,whiten(WIRE))
+        self.assertEqual(trial['source_window_reference']['start_sample'],0)
 
     async def test_recording_list_and_bounded_import_artifacts(self):
         from test_formats import make_wave

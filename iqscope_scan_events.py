@@ -11,8 +11,9 @@ from iqscope_ax25_link import parse_link
 from iqscope_lora_payload import payload_crc
 from iqscope_ais import checked_ais_packet
 from iqscope_rds import checked_rds_group
+from iqscope_rs41 import checked_rs41_packet
 
-CRC_DECODERS=frozenset(('adsb_1090es','ais_gmsk','rds_fm','ax25_ui','afsk1200_fm_ax25','afsk1200_ax25','lora_preamble'))
+CRC_DECODERS=frozenset(('adsb_1090es','ais_gmsk','rds_fm','rs41_gfsk','ax25_ui','afsk1200_fm_ax25','afsk1200_ax25','lora_preamble'))
 
 
 def _number(value):
@@ -41,6 +42,13 @@ def _packet(frame,decoder,fs):
                     integrity=dict(algorithm='LoRa payload CRC16',received_crc=frame['received_crc'],calculated_crc=payload_crc(raw)),
                     offset=0,channel_tolerance=0,frontend='centered_lora')
     raw=bytes.fromhex(frame['hex'])
+    if decoder=='rs41_gfsk':
+        if frame.get('crc_valid') is not True:raise ValueError('RS41 payload CRC claim missing')
+        fields=checked_rs41_packet(raw);offset=_number(frame['channel']['offset_hz'])
+        return dict(hex=raw.hex(),family='RS41',byte_scope='received_whitened_frame_with_unchecked_rs_parity',
+                    validation='Every block payload CRC-16 rechecked; sync/headers/RS parity excluded, declared telemetry only.',
+                    fields=fields,matching_parameters={},tolerance=max(1,round(2*fs/4800)),
+                    offset=offset,channel_tolerance=1500,frontend='gfsk_fm_nrz')
     if decoder=='rds_fm':
         if frame.get('crc_valid') is not True:raise ValueError('RDS CRC claim missing')
         fields=checked_rds_group(raw);offset=_number(frame['channel']['offset_hz'])

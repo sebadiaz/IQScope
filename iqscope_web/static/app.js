@@ -135,8 +135,9 @@ function showReport(report, jobId, artifactPrefix='') {
   const loraFrames=(report.wideband_trials || []).filter(t=>t.decoder==='lora_preamble').flatMap(t=>t.frames || []);
   const aisFrames=(report.wideband_trials || []).filter(t=>t.decoder==='ais_gmsk').flatMap(t=>t.frames || []);
   const rdsFrames=(report.wideband_trials || []).filter(t=>t.decoder==='rds_fm').flatMap(t=>t.frames || []);
+  const rs41Frames=(report.wideband_trials || []).filter(t=>t.decoder==='rs41_gfsk').flatMap(t=>t.frames || []);
   $('metric-signals').textContent=signals.length;
-  $('metric-frames').textContent=frames.length+ax25Frames.length+loraFrames.length+aisFrames.length+rdsFrames.length;
+  $('metric-frames').textContent=frames.length+ax25Frames.length+loraFrames.length+aisFrames.length+rdsFrames.length+rs41Frames.length;
   $('metric-duration').textContent=`${report.analyzed_seconds.toFixed(2)} s`;
   $('download').href=`/api/jobs/${jobId}/artifacts/${encodeURIComponent(artifactPrefix+'report.json')}`; $('download').hidden=false;
   const list=$('signal-list');list.replaceChildren();
@@ -479,6 +480,21 @@ function showReport(report, jobId, artifactPrefix='') {
     }
     const link=element('a','Copies reçues et preuves SITOR/NAVTEX (JSON)');link.className='sitor-download';link.href=`/api/jobs/${jobId}/artifacts/${encodeURIComponent(artifactPrefix+trial.artifact)}`;link.download=trial.artifact;frameList.append(link);
   }
+  for(const trial of report.wideband_trials || []){
+    if(trial.decoder!=='rs41_gfsk' || !trial.frames?.length)continue;
+    frameList.append(element('h3',`RS41 · ${trial.frames.length} observation(s), CRC des blocs vérifiés`,'frames-title'));
+    frameList.append(element('p','CRC-16 vérifié sur les données de chaque bloc. En-têtes et parités Reed-Solomon hors couverture CRC ; aucune correction. Identifiant et GNSS sont déclarés par la sonde, sans authentification.','hint rs41-scope'));
+    if(trial.budget_exhausted || trial.duration_limited || trial.deferred_channel_count)frameList.append(element('p','Recherche RS41 partielle : budget de traitement ou de canaux atteint.','hint'));
+    for(const frame of trial.frames){
+      const card=element('div',undefined,'frame rs41-frame');renderRS41Fields(card,frame.fields);
+      card.append(element('p',`t=${frame.time_seconds.toFixed(6)} s · canal estimé ${formatFrequency(frame.channel.offset_hz)} du centre IQ`));
+      for(const [key,label] of [['wire_artifact','Trame reçue avec blanchiment'],['descrambled_artifact','Trame déblanchie']]){
+        const link=element('a',label);link.className=`rs41-download-${key}`;link.href=`/api/jobs/${jobId}/artifacts/${encodeURIComponent(artifactPrefix+frame[key])}`;link.download=frame[key];card.append(link,document.createTextNode(' · '));
+      }
+      frameList.append(card);
+    }
+    const link=element('a','Télémétrie et preuves RS41 (JSON)');link.className='rs41-download';link.href=`/api/jobs/${jobId}/artifacts/${encodeURIComponent(artifactPrefix+trial.artifact)}`;link.download=trial.artifact;frameList.append(link);
+  }
   if(ax25Frames.length)frameList.append(element('h3',`AX.25${ax25Frames.some(f=>f.fields.frame_type!=='UI')?'':' UI'} · ${ax25Frames.length} trame(s) CRC valide(s)`,'frames-title'));
   for(const trial of ax25Trials){
     if(trial.frontend==='bpsk_g3ruh' && !trial.frames.length && trial.stream_diagnostics?.some(d=>d.flags_observed))frameList.append(element('p','BPSK : fanions HDLC observés, aucune trame AX.25 UI validée. Le rapport détaille les rejets ; aucune charge utile binaire n’est déduite.','hint psk-ax25-unresolved'));
@@ -687,6 +703,20 @@ function appendAdsbQuality(card,q) {
   }
 }
 
+function renderRS41Fields(card,f){
+  card.append(element('h3',`RS41 · identifiant déclaré ${f.sonde_id}`,'rs41-id'));
+  card.append(element('p',`Compteur ${f.frame_counter} · ${f.frame_bytes} octets · ${f.checked_block_count} blocs à CRC valide`,'rs41-counter'));
+  card.append(element('p',`Tension déclarée : ${f.battery_voltage_v} V · sous-trame de calibration ${f.calibration_subframe_index}`));
+  if(f.position_status==='reported'){
+    card.append(element('p',`Position déclarée : ${f.latitude_deg.toFixed(6)}°, ${f.longitude_deg.toFixed(6)}°`,'rs41-position'));
+    card.append(element('p',`Hauteur ellipsoïdale WGS84 : ${f.ellipsoid_height_m.toFixed(2)} m · ${f.satellites_used} satellites`,'rs41-height'));
+    card.append(element('p',`Vitesse horizontale ${f.horizontal_speed_m_s.toFixed(3)} m/s · verticale ${f.vertical_velocity_m_s.toFixed(3)} m/s${f.course_deg===null?'':` · route ${f.course_deg.toFixed(2)}°`}`,'rs41-motion'));
+  }else card.append(element('p','Position indisponible dans les blocs pris en charge ou solution GNSS hors profil ; coordonnées brutes conservées.','hint rs41-position-unavailable'));
+  if(f.measurement_raw_u24){
+    const raw=element('details');raw.append(element('summary','Mesures brutes, calibration météo non reconstituée'));
+    raw.append(element('pre',f.measurement_raw_u24.join(', '),'rs41-measurements'));card.append(raw);
+  }
+}
 function renderAISFields(card,f){
   card.append(element('h3',`AIS type ${f.message_type} · MMSI déclaré ${f.mmsi_text}`,'ais-identity'));
   if(f.ship_name)card.append(element('p',`Nom déclaré : ${f.ship_name}`,'ais-name'));
@@ -760,6 +790,7 @@ function renderScanCatalogue(result,jobId,inspect){
         if(f.frame_type==='I')card.append(element('p','Mode de contrôle et contenu applicatif non sélectionnés ; consulter les hypothèses dans la fenêtre.','hint'));
       }else if(event.family==='AIS')renderAISFields(card,event.fields);
       else if(event.family==='RDS')card.append(element('p',`RDS · PI déclaré ${event.fields.pi_hex} · groupe ${event.fields.group_name}`));
+      else if(event.family==='RS41')renderRS41Fields(card,event.fields);
       else if(event.family==='Mode S / ADS-B')card.append(element('p',`DF${event.fields.downlink_format} · adresse Mode S ${event.fields.address_hex} · type ${event.fields.type_code}`));
       else if(event.family==='LoRa PHY')card.append(element('p',`SF${event.fields.spreading_factor} · ${event.fields.bandwidth_hz/1000} kHz · charge utile PHY`));
       card.append(element('p',event.rf_center_known?formatFrequency(event.frequency_hz):`Décalage ${formatFrequency(event.channel_offset_hz)} · centre RF non renseigné.`));

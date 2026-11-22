@@ -23,6 +23,7 @@ from iqscope_ais import search_ais,write_ais_artifacts
 from iqscope_apt import search_apt,write_apt_artifacts
 from iqscope_rds import search_rds,write_rds_artifacts
 from iqscope_sitor import search_sitor,write_sitor_artifacts
+from iqscope_rs41 import search_rs41,write_rs41_artifacts
 from iqscope_pocsag import decode_pocsag, write_pocsag_artifact
 from iqscope_ofdm import detect_cyclic_prefix
 from iqscope_lora import detect_lora_preamble
@@ -128,6 +129,8 @@ def analyze_samples(x, fs, center, out, source='live', threshold_db=9, max_signa
     write_rds_artifacts(rds,out)
     sitor=search_sitor(x,fs,center)
     write_sitor_artifacts(sitor,out)
+    rs41=search_rs41(x,fs,detections,center)
+    write_rs41_artifacts(rs41,out)
     for item in results:
         low,high = item['band_edges_hz']
         indexes = [index for index,frame in enumerate(fm_ax25['frames'])
@@ -146,6 +149,13 @@ def analyze_samples(x, fs, center, out, source='live', threshold_db=9, max_signa
             if not indexes:item.update(status='crc_validated_frames',validated_content=item['validated_protocols'][-1])
             item['hypotheses']=[h for h in item['hypotheses'] if h['family']!='unknown']+[
                 dict(family='AIS / GMSK',confidence='FCS-validated frames; declared message fields')]
+        rs41_indexes=[index for index,frame in enumerate(rs41['frames']) if low<=frame['channel']['offset_hz']<=high]
+        if rs41_indexes:
+            item.setdefault('validated_protocols',[]).append(dict(decoder='rs41_gfsk',family='RS41 / GFSK',
+                frame_indexes=rs41_indexes,frame_count=len(rs41_indexes),validation='All block payload CRC-16 checks; RS parity not verified, declared telemetry'))
+            if not indexes and not ais_indexes:item.update(status='crc_validated_frames',validated_content=item['validated_protocols'][-1])
+            item['hypotheses']=[h for h in item['hypotheses'] if h['family']!='unknown']+[
+                dict(family='RS41 / GFSK',confidence='Block payload CRC-checked telemetry; no RS correction or authentication')]
     pocsag = decode_pocsag(fsk.get('candidates',[]))
     write_pocsag_artifact(pocsag, out)
     ofdm = detect_cyclic_prefix(x,fs)
@@ -166,7 +176,7 @@ def analyze_samples(x, fs, center, out, source='live', threshold_db=9, max_signa
               'limitations': ['Stationary spectral detector; overlapping, hopping and weak bursts may be missed.',
                              'AM/FM audio are unvalidated candidates. ADS-B, AIS, RDS groups, AX.25 and supported LoRa PHY frames have CRC checks; RTTY/CW text candidates have timing or framing evidence only.',
                              'At most 12 spectral bands receive audio trials; other detections remain visible.'],
-              'signals': results, 'wideband_trials': [digital, rtty, cw, fsk, fsk4, ax25, fm_ax25, ofdm, lora, rtl433, psk, psk_ax25, ao40, qam, pocsag, ais, apt, rds, sitor],
+              'signals': results, 'wideband_trials': [digital, rtty, cw, fsk, fsk4, ax25, fm_ax25, ofdm, lora, rtl433, psk, psk_ax25, ao40, qam, pocsag, ais, apt, rds, sitor, rs41],
               'spectrum': {'frequency_hz': frequencies.tolist(), 'power_db': spectrum.tolist()},
               'waterfall': {'power_db': waterfall.tolist(), 'time_seconds': (starts/fs).tolist(),
                             'sampled_windows': True}}

@@ -146,6 +146,33 @@ def main():
                     assert latest['position_integrity_pair']['members']['even']['nic_category']==9
                     page.screenshot(path='browser-artifacts/adsb-cpr-integrity.png', full_page=True)
                     page.locator('#file-rate').fill(previous_rate)
+                # RS41 prototype: published on-air bytes on synthetic Gaussian-FSK.
+                from test_rs41 import fixture as rs41_fixture,WIRE as RS41_WIRE
+                with tempfile.TemporaryDirectory() as rs41_directory:
+                    rs41_path=Path(rs41_directory)/'rs41.cf32';rs41_iq,rs41_rate=rs41_fixture()
+                    rs41_iq.astype('<c8').tofile(rs41_path)
+                    previous_rate=page.locator('#file-rate').input_value()
+                    page.locator('#iq-file').set_input_files(str(rs41_path));page.locator('#file-rate').fill(str(rs41_rate))
+                    page.get_by_role('button',name='Analyser automatiquement').click()
+                    expect(page.locator('#status-text')).to_have_text(re.compile('^Analyse terminée'),timeout=60000)
+                    expect(page.locator('.rs41-frame')).to_have_count(1)
+                    expect(page.locator('.rs41-id')).to_contain_text('K1930293')
+                    expect(page.locator('.rs41-counter')).to_contain_text('5808')
+                    expect(page.locator('.rs41-position')).to_contain_text('46.049344°, 16.130339°')
+                    expect(page.locator('.rs41-height')).to_contain_text('32347.21 m')
+                    expect(page.locator('.rs41-scope')).to_contain_text('hors couverture CRC')
+                    expect(page.locator('#metric-frames')).to_have_text('1')
+                    with page.expect_download() as downloaded:
+                        page.locator('.rs41-download-wire_artifact').click()
+                    assert Path(downloaded.value.path()).read_bytes()==RS41_WIRE
+                    page.locator('#auto-scan').check();page.get_by_role('button',name='Analyser automatiquement').click()
+                    expect(page.locator('#status-text')).to_have_text(re.compile('^Parcours terminé'),timeout=60000)
+                    page.locator('#scan-event-family').select_option('RS41')
+                    expect(page.locator('.scan-event')).to_have_count(1)
+                    expect(page.locator('.scan-event')).to_contain_text('K1930293')
+                    response=page.request.get(urljoin(page.url,page.locator('.scan-event-binary').get_attribute('href')))
+                    assert response.ok and response.body()==RS41_WIRE
+                    page.locator('#auto-scan').uncheck();page.locator('#file-rate').fill(previous_rate)
                 # SITOR/NAVTEX: text, explicit framing, non-CRC status and received words.
                 from test_sitor import fixture as sitor_fixture,TEXT as SITOR_TEXT
                 with tempfile.TemporaryDirectory() as sitor_directory:
