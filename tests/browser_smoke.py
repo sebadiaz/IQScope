@@ -1,6 +1,7 @@
 """Real-browser smoke test; run separately from unit tests on a loopback-capable host."""
 from pathlib import Path
 import json
+import csv
 import subprocess
 import os
 import sys
@@ -78,6 +79,13 @@ def main():
                     expect(page.locator('.scan-event')).to_have_count(3)
                     page.locator('#scan-event-family').select_option('Mode S / ADS-B')
                     expect(page.locator('.scan-event').first).to_contain_text('40621D')
+                    page.locator('#scan-event-repeated').check()
+                    expect(page.locator('.scan-event')).to_have_count(0)
+                    timeline = page.request.get(urljoin(page.url, page.locator('#scan-timeline-download').get_attribute('href')))
+                    assert timeline.ok
+                    rows = list(csv.DictReader(timeline.text().splitlines()))
+                    assert len(rows) == 3 and all(row['family'] == 'Mode S / ADS-B' for row in rows)
+                    page.locator('#scan-event-repeated').uncheck()
                     response=page.request.get(urljoin(page.url,page.locator('.scan-event-binary').first.get_attribute('href')))
                     from test_adsb_fields import ODD
                     assert response.ok and response.body()==ODD

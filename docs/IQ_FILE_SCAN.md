@@ -44,6 +44,14 @@ Aucun état DSP, liaison AX.25 ou réassemblage applicatif n'est propagé.
 
 ## Catalogue chronologique des trames
 
+Le fichier `scan-events.csv` contient une ligne par événement regroupé, triée par
+échantillon de début dans le fichier source. Il indique la famille, le décodeur,
+le temps en secondes, le canal en Hz, le nombre d’observations et le chemin du
+binaire. La fréquence RF absolue reste vide si le centre RF est inconnu. Un
+parcours interrompu conserve les événements des fenêtres déjà analysées.
+Dans l’interface, le filtre « Événements avec plusieurs observations » se combine
+avec la sélection de famille. Le téléchargement CSV contient toute la passe.
+
 Chaque passe produit aussi `scan-events.json`, repris intégralement dans
 `event_catalogue` du bilan. Il indexe les voies CRC déjà implémentées :
 ADS-B DF17/18, AIS GMSK, groupes RDS sur FM, RS41 à CRC des données de blocs, AX.25 UI sur FSK/BPSK, AFSK1200/AX.25 et FM/AFSK1200/AX.25,

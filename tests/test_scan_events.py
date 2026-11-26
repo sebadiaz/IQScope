@@ -1,4 +1,5 @@
 from copy import deepcopy
+import csv
 import json
 from pathlib import Path
 import tempfile
@@ -42,6 +43,25 @@ class ScanEventTests(unittest.TestCase):
             catalogue.write(directory,result)
             self.assertEqual((Path(directory)/event['binary_artifact']).read_bytes(),frame())
             self.assertEqual(json.loads((Path(directory)/'scan-events.json').read_text()),result)
+
+    def test_timeline_orders_events_and_preserves_overlap_and_unknown_rf(self):
+        catalogue = ScanEventCatalogue(24000, 0)
+        with tempfile.TemporaryDirectory() as directory:
+            out = Path(directory)
+            catalogue.write(out, catalogue.snapshot())
+            self.assertEqual(len((out/'scan-events.csv').read_text().splitlines()), 1)
+            catalogue.observe(report([ax25(.6), ax25(.4)]), 1, 'window-001')
+            catalogue.observe(report([ax25(.2)], start=4800, end=28800), 2, 'window-002')
+            snapshot = catalogue.snapshot()
+            catalogue.write(out, snapshot)
+            with (out/snapshot['timeline_artifact']).open(newline='') as stream:
+                rows = list(csv.DictReader(stream))
+            self.assertEqual([r['id'] for r in rows], ['event-0002', 'event-0001'])
+            self.assertEqual([r['observation_count'] for r in rows], ['2', '1'])
+            self.assertEqual(float(rows[0]['source_seconds_estimate']), .4)
+            self.assertEqual(float(rows[0]['channel_offset_hz']), 2000)
+            self.assertEqual(rows[0]['frequency_hz'], '')
+            self.assertEqual((out/rows[0]['binary_artifact']).read_bytes(), frame())
 
     def test_identical_retransmissions_channels_and_frontends_stay_separate(self):
         catalogue=ScanEventCatalogue(24000,0)

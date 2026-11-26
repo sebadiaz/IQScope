@@ -62,7 +62,9 @@
 <h3>Catalogue des trames à CRC vérifié</h3><p id="scan-event-summary" class="hint"></p>
 <p class="hint">Le regroupement par octets, temps source et canal reste une estimation d’événement. Les autres résultats, dont les candidats audio et les messages sans CRC, restent dans les rapports de fenêtre.</p>
 <a id="scan-events-download">Télécharger le catalogue (JSON)</a>
+<a id="scan-timeline-download" hidden>Télécharger toute la chronologie (CSV)</a>
 <label>Famille de trames<select id="scan-event-family"><option value="">Toutes les familles</option></select></label>
+<label><input type="checkbox" id="scan-event-repeated"> Événements avec plusieurs observations</label>
 <div id="scan-event-list"></div><h3>Rapports par fenêtre</h3><div id="scan-window-list"></div>
 <button id="scan-resume" class="secondary" disabled>Reprendre le parcours</button></section>
 <section id="archive-results" class="panel results" hidden><h2>Historique AX.25 chargé</h2><p id="archive-summary" class="hint">Choisissez un historique sauvegardé.</p><p class="hint">Les FCS et champs de liaison sont revérifiés depuis les octets. Temps, fréquences et nombres d’observations restent les déclarations de l’archive ; les IQ d’origine ne sont pas disponibles.</p><a id="archive-json" hidden>Télécharger l’historique relu (JSON)</a> <a id="archive-kiss" hidden>Télécharger l’historique relu (KISS)</a><div id="archive-list"></div></section>

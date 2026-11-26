@@ -776,7 +776,17 @@ function renderScanCatalogue(result,jobId,inspect){
   const list=$('scan-event-list'),filter=$('scan-event-family');list.replaceChildren();filter.replaceChildren();
   const all=element('option','Toutes les familles');all.value='';filter.append(all);
   $('scan-events-download').hidden=!catalogue;
-  if(!catalogue){$('scan-event-summary').textContent='Catalogue absent de ce bilan.';return;}
+  const timeline = $('scan-timeline-download');
+  timeline.hidden = !catalogue?.timeline_artifact;
+  if (!timeline.hidden) {
+    timeline.href = `/api/jobs/${jobId}/artifacts/${encodeURIComponent('scan/' + catalogue.timeline_artifact)}`;
+    timeline.download = catalogue.timeline_artifact;
+  } else {
+    timeline.removeAttribute('href');
+  }
+  const repeated = $('scan-event-repeated');
+  repeated.checked = false;
+  if(!catalogue){filter.onchange=null;repeated.onchange=null;$('scan-event-summary').textContent='Catalogue absent de ce bilan.';return;}
   $('scan-events-download').href=`/api/jobs/${jobId}/artifacts/${encodeURIComponent('scan/'+catalogue.report_artifact)}`;
   $('scan-events-download').download='scan-events.json';
   $('scan-event-summary').textContent=`${catalogue.event_count} événement(s) estimé(s) · ${catalogue.accepted_observations} observation(s) retenue(s) · ${catalogue.merged_observations} regroupement(s) · ${catalogue.deferred_observations} observation(s) hors budget · ${catalogue.deferred_references} référence(s) omise(s) · ${catalogue.rejected_observations} observation(s) refusée(s).`;
@@ -785,7 +795,8 @@ function renderScanCatalogue(result,jobId,inspect){
   }
   function render(){
     list.replaceChildren();
-    const events=catalogue.events.filter(e=>!filter.value || e.family===filter.value);
+    const events=catalogue.events.filter(e=>(!filter.value || e.family===filter.value) &&
+      (!repeated.checked || e.observation_count>1));
     if(!events.length){list.append(element('p','Aucune trame indexée pour cette sélection.','hint'));return;}
     for(const event of events){
       const card=element('div',undefined,'frame scan-event');
@@ -822,7 +833,7 @@ function renderScanCatalogue(result,jobId,inspect){
       card.append(observations,button);list.append(card);
     }
   }
-  filter.onchange=render;render();
+  filter.onchange=render;repeated.onchange=render;render();
 }
 function invalidateFileScan(){activeScan=null;$('scan-results').hidden=true;clearFileWindow();}
 function refreshFileNavigation(){

@@ -1,5 +1,6 @@
 """Bounded CRC-rechecked event estimates within one automatic IQ file pass."""
 from copy import deepcopy
+import csv
 import json
 import math
 import os
@@ -178,7 +179,7 @@ class ScanEventCatalogue:
             accepted_observations=self.accepted,merged_observations=self.merged,rejected_observations=self.rejected,
             deferred_observations=self.deferred,deferred_references=self.deferred_references,
             supported_decoders=sorted(CRC_DECODERS),events=deepcopy(sorted(self.events,key=lambda e:e['source_sample_estimate'])),
-            time_reference='source_file_samples',position_kind='decoder_frame_start_estimate',
+            timeline_artifact='scan-events.csv',time_reference='source_file_samples',position_kind='decoder_frame_start_estimate',
             matching_rule='Same decoder/frontend, bytes and PHY parameters; source time and channel stay within tolerances anchored to the first observation.',
             limitations=['Event grouping is heuristic, not a count of unique physical packets or transmitters.',
                          'CRC verifies received byte integrity, not emitter authenticity.',
@@ -193,4 +194,19 @@ class ScanEventCatalogue:
             path=out/event['binary_artifact'];path.parent.mkdir(exist_ok=True)
             if not path.exists():
                 pending=path.with_suffix('.bin.tmp');pending.write_bytes(bytes.fromhex(event['hex']));os.replace(pending,path)
+        columns = ('id', 'family', 'decoder', 'source_sample_estimate', 'source_seconds_estimate',
+                   'source_end_sample_estimate', 'channel_offset_hz', 'frequency_hz', 'observation_count',
+                   'first_window_index', 'deferred_references', 'experimental_observations',
+                   'inferred_boundary_observations', 'byte_scope', 'binary_artifact')
+        pending_csv = out/'scan-events.csv.tmp'
+        with pending_csv.open('w', encoding='utf-8', newline='') as stream:
+            writer = csv.DictWriter(stream, fieldnames=columns)
+            writer.writeheader()
+            for event in snapshot['events']:
+                row = {name: event[name] for name in columns if name != 'first_window_index'}
+                row['first_window_index'] = event['observations'][0]['window_index']
+                if not event['rf_center_known']:
+                    row['frequency_hz'] = None
+                writer.writerow(row)
+        os.replace(pending_csv, out/'scan-events.csv')
         pending=out/'scan-events.json.tmp';pending.write_text(json.dumps(snapshot,indent=2));os.replace(pending,out/'scan-events.json')
