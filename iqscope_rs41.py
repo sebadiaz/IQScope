@@ -1,5 +1,6 @@
 """Strict RS41 GFSK reception and checked block fields; no RS correction or bit repair."""
 import binascii
+import csv
 import json
 import math
 from pathlib import Path
@@ -189,8 +190,33 @@ def search_rs41(x,fs,bands,center_hz=0,max_channels=4,max_seconds=10,max_frames=
 def write_rs41_artifacts(trial,out):
     if not trial['frames']:return
     out=Path(out)
+    columns = ('time_seconds', 'sonde_id', 'frame_counter', 'position_status', 'latitude_deg',
+               'longitude_deg', 'ellipsoid_height_m', 'satellites_used', 'horizontal_speed_m_s',
+               'vertical_velocity_m_s', 'course_deg', 'battery_voltage_v')
+    rows = []
+    points = []
     for index,frame in enumerate(trial['frames'],1):
-        wire=bytes.fromhex(frame['hex']);checked_rs41_packet(wire)
+        wire = bytes.fromhex(frame['hex'])
+        fields = checked_rs41_packet(wire)
+        row = {name: fields.get(name) for name in columns}
+        row['time_seconds'] = frame['time_seconds']
+        rows.append(row)
+        if fields['position_status'] == 'reported':
+            points.append({
+                'type': 'Feature',
+                'geometry': {'type': 'Point', 'coordinates': [
+                    fields['longitude_deg'], fields['latitude_deg'], fields['ellipsoid_height_m']]},
+                'properties': {key: row[key] for key in ('sonde_id', 'frame_counter', 'time_seconds')},
+            })
         frame['wire_artifact']=f'rs41-frame-{index:03d}.bin';frame['descrambled_artifact']=f'rs41-descrambled-{index:03d}.bin'
         (out/frame['wire_artifact']).write_bytes(wire);(out/frame['descrambled_artifact']).write_bytes(whiten(wire))
+    trial['csv_artifact'] = 'rs41-telemetry.csv'
+    with (out/trial['csv_artifact']).open('w', encoding='utf-8', newline='') as stream:
+        writer = csv.DictWriter(stream, fieldnames=columns)
+        writer.writeheader()
+        writer.writerows(rows)
+    if points:
+        trial['geojson_artifact'] = 'rs41-positions.geojson'
+        collection = {'type': 'FeatureCollection', 'features': points}
+        (out/trial['geojson_artifact']).write_text(json.dumps(collection), encoding='utf-8')
     trial['artifact']='rs41-frames.json';(out/trial['artifact']).write_text(json.dumps(trial,indent=2))

@@ -494,6 +494,13 @@ function showReport(report, jobId, artifactPrefix='') {
       frameList.append(card);
     }
     const link=element('a','Télémétrie et preuves RS41 (JSON)');link.className='rs41-download';link.href=`/api/jobs/${jobId}/artifacts/${encodeURIComponent(artifactPrefix+trial.artifact)}`;link.download=trial.artifact;frameList.append(link);
+    for (const [key, label] of [['csv_artifact', 'Télécharger les mesures (CSV)'], ['geojson_artifact', 'Télécharger les positions (GeoJSON)']]) {
+      if (!trial[key]) continue;
+      const download = element('a', label);
+      download.href = `/api/jobs/${jobId}/artifacts/${encodeURIComponent(artifactPrefix + trial[key])}`;
+      download.download = trial[key];
+      frameList.append(document.createTextNode(' · '), download);
+    }
   }
   if(ax25Frames.length)frameList.append(element('h3',`AX.25${ax25Frames.some(f=>f.fields.frame_type!=='UI')?'':' UI'} · ${ax25Frames.length} trame(s) CRC valide(s)`,'frames-title'));
   for(const trial of ax25Trials){

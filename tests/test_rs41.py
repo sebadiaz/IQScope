@@ -1,5 +1,6 @@
 """Published raw/clear RS41 frames and an independent Gaussian-FSK transmitter."""
 import binascii
+import csv
 from copy import deepcopy
 import json
 from pathlib import Path
@@ -121,6 +122,19 @@ class RS41Tests(unittest.TestCase):
             self.assertEqual((out/frame['wire_artifact']).read_bytes(),WIRE)
             self.assertEqual((out/frame['descrambled_artifact']).read_bytes(),whiten(WIRE))
             self.assertEqual(json.loads((out/trial['artifact']).read_text()),trial)
+
+    def test_missing_fix_is_empty_in_csv_and_has_no_map_point(self):
+        no_fix = changed_block(WIRE, 0x7b, lambda body: body.__setitem__(18, 0))
+        trial = {'frames': [{'hex': no_fix.hex(), 'time_seconds': 0.0}]}
+        with tempfile.TemporaryDirectory() as directory:
+            out = Path(directory)
+            write_rs41_artifacts(trial, out)
+            with (out/trial['csv_artifact']).open(newline='') as stream:
+                row, = csv.DictReader(stream)
+            self.assertEqual(row['position_status'], 'no_fix')
+            self.assertEqual(row['latitude_deg'], '')
+            self.assertEqual(row['satellites_used'], '0')
+            self.assertNotIn('geojson_artifact', trial)
 
     def test_catalogue_rechecks_crc_scope_fields_and_overlap(self):
         from iqscope_scan_events import ScanEventCatalogue

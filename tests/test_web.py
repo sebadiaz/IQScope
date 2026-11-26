@@ -155,6 +155,15 @@ class WebTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((await self.client.get(base+trial['artifact'])).json(),trial)
         self.assertEqual((await self.client.get(base+trial['frames'][0]['wire_artifact'])).content,WIRE)
         self.assertEqual((await self.client.get(base+trial['frames'][0]['descrambled_artifact'])).content,whiten(WIRE))
+        import csv
+        table = (await self.client.get(base+trial['csv_artifact'])).text
+        rows = list(csv.DictReader(table.splitlines()))
+        self.assertEqual([row['frame_counter'] for row in rows], ['5808'])
+        fields = trial['frames'][0]['fields']
+        points = (await self.client.get(base+trial['geojson_artifact'])).json()['features']
+        self.assertEqual(len(points), 1)
+        self.assertEqual(points[0]['geometry']['coordinates'],
+                         [fields['longitude_deg'], fields['latitude_deg'], fields['ellipsoid_height_m']])
         self.assertEqual(trial['source_window_reference']['start_sample'],0)
 
     async def test_recording_list_and_bounded_import_artifacts(self):
