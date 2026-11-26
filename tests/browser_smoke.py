@@ -31,7 +31,7 @@ def main():
         else:
             raise RuntimeError('Web server did not start')
         with sync_playwright() as p:
-            browser = p.chromium.launch(headless=True)
+            browser = p.chromium.launch(headless=True, executable_path=os.environ.get('IQSCOPE_CHROMIUM_EXECUTABLE'))
             page = browser.new_page(viewport={'width':1280, 'height':1000},accept_downloads=True)
             errors = []
             page.on('pageerror', lambda error: errors.append(str(error)))
@@ -173,6 +173,27 @@ def main():
                     response=page.request.get(urljoin(page.url,page.locator('.scan-event-binary').get_attribute('href')))
                     assert response.ok and response.body()==RS41_WIRE
                     page.locator('#auto-scan').uncheck();page.locator('#file-rate').fill(previous_rate)
+                if os.environ.get('IQSCOPE_TEST_RS41_RADIO')=='1':
+                    previous_seconds=page.locator('#seconds').input_value()
+                    previous_rate=page.locator('#file-rate').input_value()
+                    page.locator('#iq-file').set_input_files('corpus-cache/rs41/source.sigmf-data')
+                    page.locator('#meta-file').set_input_files('corpus-cache/rs41/source.sigmf-meta')
+                    page.locator('#seconds').fill('10')
+                    page.get_by_role('button',name='Analyser automatiquement').click()
+                    expect(page.locator('#status-text')).to_have_text(re.compile('^Analyse terminée'),timeout=60000)
+                    expect(page.locator('.rs41-frame')).to_have_count(4)
+                    expect(page.locator('.rs41-frame .rs41-id').first).to_contain_text('S1720982')
+                    expect(page.locator('.rs41-frame .rs41-counter').first).to_contain_text('3403')
+                    expect(page.locator('.rs41-frame .rs41-position').first).to_contain_text('50.793500°, 0.894987°')
+                    expect(page.locator('#metric-frames')).to_have_text('4')
+                    report=page.request.get(urljoin(page.url,page.locator('#download').get_attribute('href'))).json()
+                    original_trial=next(t for t in report['wideband_trials'] if t['decoder']=='rs41_gfsk')
+                    for index,link in enumerate(page.locator('.rs41-download-wire_artifact').all()):
+                        response=page.request.get(urljoin(page.url,link.get_attribute('href')))
+                        assert response.ok and response.body()==bytes.fromhex(original_trial['frames'][index]['hex'])
+                    page.screenshot(path='browser-artifacts/rs41-original-iq.png',full_page=True)
+                    page.locator('#meta-file').set_input_files([])
+                    page.locator('#seconds').fill(previous_seconds);page.locator('#file-rate').fill(previous_rate)
                 # SITOR/NAVTEX: text, explicit framing, non-CRC status and received words.
                 from test_sitor import fixture as sitor_fixture,TEXT as SITOR_TEXT
                 with tempfile.TemporaryDirectory() as sitor_directory:
