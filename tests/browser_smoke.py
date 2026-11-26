@@ -181,11 +181,11 @@ def main():
                     page.locator('#seconds').fill('10')
                     page.get_by_role('button',name='Analyser automatiquement').click()
                     expect(page.locator('#status-text')).to_have_text(re.compile('^Analyse terminée'),timeout=60000)
-                    expect(page.locator('.rs41-frame')).to_have_count(4)
+                    expect(page.locator('.rs41-frame')).to_have_count(9)
                     expect(page.locator('.rs41-frame .rs41-id').first).to_contain_text('S1720982')
                     expect(page.locator('.rs41-frame .rs41-counter').first).to_contain_text('3403')
                     expect(page.locator('.rs41-frame .rs41-position').first).to_contain_text('50.793500°, 0.894987°')
-                    expect(page.locator('#metric-frames')).to_have_text('4')
+                    expect(page.locator('#metric-frames')).to_have_text('9')
                     report=page.request.get(urljoin(page.url,page.locator('#download').get_attribute('href'))).json()
                     original_trial=next(t for t in report['wideband_trials'] if t['decoder']=='rs41_gfsk')
                     for index,link in enumerate(page.locator('.rs41-download-wire_artifact').all()):

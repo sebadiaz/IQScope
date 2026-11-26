@@ -826,8 +826,8 @@ Le tableau décrit des cibles et des candidats à auditer, pas des intégrations
 RS41 dispose d’un prototype GFSK à 4800 bauds : blocs à CRC de données,
 identifiant/compteur déclarés, conversion ECEF/WGS84 et vitesse, mesures brutes.
 Voir [le périmètre RS41](RS41.md). Les parités Reed-Solomon ne sont ni vérifiées
-ni corrigées. Le test IQ original récupère quatre trames contre neuf à CRC
-de données valides chez le décodeur indépendant ; sensibilité et calibration
+ni corrigées. Le test IQ original récupère les neuf trames du décodeur indépendant
+octet par octet sur la même fenêtre de dix secondes ; sensibilité et calibration
 météo restent à améliorer.
 
 SITOR-B collectif dispose d’un récepteur IQ FSK natif à 100 bauds : mots CCIR

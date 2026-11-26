@@ -79,6 +79,13 @@ class RS41Tests(unittest.TestCase):
             trial=search_rs41(x,fs,[dict(offset_hz=offset,bandwidth_hz=9000)])
             with self.subTest(fs=fs):self.assertEqual(trial['frames'][0]['hex'],WIRE.hex())
 
+    def test_split_tones_select_a_channel_without_a_wide_band(self):
+        x, fs = fixture(fs=48000, offset=12000)
+        bands = [dict(offset_hz=f, bandwidth_hz=400) for f in (9680, 14320)]
+        trial = search_rs41(x, fs, bands, max_channels=1)
+        self.assertEqual([frame['hex'] for frame in trial['frames']], [WIRE.hex()])
+        self.assertEqual(trial['channels_examined'][0]['offset_hz'], 12000)
+
     def test_crc_corruption_truncation_noise_and_tones_are_rejected(self):
         x,fs=fixture(bad=True);self.assertFalse(search_rs41(x,fs,[])['frames'])
         x,fs=fixture();self.assertFalse(search_rs41(x[:int(fs*.65)],fs,[])['frames'])

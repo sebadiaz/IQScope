@@ -19,13 +19,23 @@
   "oracle_offset_hz": 10300,
   "expected_frame_counters": [
     3403,
+    3404,
     3405,
+    3406,
+    3407,
+    3408,
+    3409,
     3410,
     3411
   ],
   "expected_wire_sha256": [
     "1109f3ff7bfe63642af44f67060a0e15be74bca54a98eed24d68ddda5b416f29",
-    "712ba3d8162f0638869ab0e121442fe78b3ba83919e45d92acde8a9b4e2598a5",
+    "409bd69ad2f63ed5887559ff0b2c92dc513cd9a5826a3d452ef92c43cc8dd978",
+    "b5546ad10f349380610b2074d120338fee0e21b09caff4d9003513b58ceb541d",
+    "81c6891319f09d02b480e48cf52d0ba28259af0a9ecd6eba9720c481e937c6f1",
+    "4b84ca40749befed1dc40fa9c55c2daea207d4e103636ce88298bfbfe5b526c9",
+    "97ff6af6e48c36f108a62782d937904fc6534456dbe13cbafdc0502ff6961876",
+    "ee7002458b8e1eeb9cbdc6b734c14be5e7f3dab3a8676ea6532fc400c948dc79",
     "a2827bb42bde4aaedac013d0b5119932cfd402b724e0df624ef2fa6450394a1d",
     "ef858531c66ad0cb1e9a01983a77e578d50cd54757e04cde0e88d657ba3d6922"
   ],
@@ -205,5 +215,5 @@
       "ref_position": "GPS"
     }
   ],
-  "scope": "Historical SDRangel original-IQ regression, ten-second window; declared GNSS/ID, no authentication or hardware test. Native receiver accepts four frames versus nine payload-CRC-valid frames from the independent no-ECC RF decoder. One accepted frame has a differing unchecked parity byte; no parity correction claimed. Source filename labels 2022; sender GPS time refers to 2021, neither establishes acquisition time."
+  "scope": "Historical SDRangel original-IQ regression over ten seconds. Nine complete received frames match the independent no-ECC RF decoder byte for byte. GNSS and identity are sender declarations. The acquisition date is unverified."
 }

@@ -48,7 +48,7 @@ def _packet(frame,decoder,fs):
         return dict(hex=raw.hex(),family='RS41',byte_scope='received_whitened_frame_with_unchecked_rs_parity',
                     validation='Every block payload CRC-16 rechecked; sync/headers/RS parity excluded, declared telemetry only.',
                     fields=fields,matching_parameters={},tolerance=max(1,round(2*fs/4800)),
-                    offset=offset,channel_tolerance=1500,frontend='gfsk_fm_nrz')
+                    offset=offset,channel_tolerance=1500,frontend=frame.get('frontend','gfsk_fm_nrz'))
     if decoder=='rds_fm':
         if frame.get('crc_valid') is not True:raise ValueError('RDS CRC claim missing')
         fields=checked_rds_group(raw);offset=_number(frame['channel']['offset_hz'])

@@ -103,18 +103,26 @@ def checked_rs41_packet(wire):
 
 
 def _frontend(x,fs,offset):
-    mixed=x*np.exp(-2j*np.pi*offset*np.arange(len(x))/fs)
-    down=max(1,int(fs/48000));y=signal.resample_poly(mixed,1,down) if down>1 else mixed;rate=fs/down
-    y=signal.convolve(y,signal.firwin(129,5500,fs=rate),mode='same')
-    freq=np.angle(y[1:]*np.conj(y[:-1]))*rate/(2*np.pi)
-    power=np.minimum(abs(y[1:])**2,abs(y[:-1])**2);gate=power>max(float(np.percentile(power,99))*.03,1e-24)
-    active=freq[gate]
-    dc=float(sum(np.percentile(active,[10,90]))/2) if len(active)>100 else 0.
-    width=max(3,2*int(rate/BAUD/2)+1)
-    levels=signal.convolve(np.where(gate,freq-dc,0.),np.ones(width)/width,mode='same')
-    return levels,rate,dict(tuning_offset_hz=float(offset),input_sample_rate=float(fs),sample_rate=float(rate),
-        decimation=down,discriminator_start_seconds=.5/rate,discriminator_center_hz=dc,
-        filter_delay_compensated=True,edge_padding='zero',squelch_power_fraction_of_p99=.03)
+    mixed = x*np.exp(-2j*np.pi*offset*np.arange(len(x))/fs)
+    down = max(1, int(fs/48000))
+    rate = fs/down
+    y = signal.resample_poly(mixed, 1, down) if down > 1 else mixed
+    cutoff = 5000
+    y = signal.convolve(y, signal.firwin(129, cutoff, fs=rate), mode='same')
+
+    # Compare noncoherent tone magnitudes over approximately one symbol.
+    # Both odd, centered kernels put the decision at the input sample time.
+    half_width = max(1, round(rate/(2*BAUD)))
+    taps = np.arange(-half_width, half_width+1)
+    tone = np.exp(2j*np.pi*(BAUD/2)*taps/rate)
+    high = np.abs(signal.convolve(y, tone, mode='same'))
+    low = np.abs(signal.convolve(y, tone.conj(), mode='same'))
+    total = high+low
+    contrast = np.divide(high-low, total, out=np.zeros_like(total), where=total>0)
+    return contrast, rate, dict(tuning_offset_hz=float(offset), input_sample_rate=float(fs),
+        sample_rate=float(rate), decimation=down, channel_cutoff_hz=cutoff,
+        tone_deviation_hz=BAUD/2, correlation_samples=len(tone),
+        filter_delay_compensated=True, edge_padding='zero')
 
 
 def search_rs41(x,fs,bands,center_hz=0,max_channels=4,max_seconds=10,max_frames=64,max_syncs=2048):
@@ -137,6 +145,19 @@ def search_rs41(x,fs,bands,center_hz=0,max_channels=4,max_seconds=10,max_frames=
         offset=b.get('offset_hz',float('nan'))
         if (3500<=b.get('bandwidth_hz',0)<=20000 and math.isfinite(offset)
                 and abs(offset)+5000<fs/2 and all(abs(offset-v)>2000 for v in offsets)):offsets.append(float(offset))
+    # On weaker bursts the occupancy detector can split the two FSK tones.
+    # Rank narrow peaks by SNR and try their midpoint if the separation fits.
+    peaks = sorted((b for b in bands if 0 < b.get('bandwidth_hz', 0) < BAUD/2
+                    and math.isfinite(b.get('offset_hz', float('nan')))),
+                   key=lambda b: b.get('spectral_snr_db', 0), reverse=True)[:16]
+    for index, left in enumerate(peaks):
+        for right in peaks[:index]:
+            delta = abs(left['offset_hz'] - right['offset_hz'])
+            if abs(delta - BAUD) > BAUD/8:
+                continue
+            midpoint = (left['offset_hz'] + right['offset_hz'])/2
+            if abs(midpoint)+5000 < fs/2 and all(abs(midpoint-v)>2000 for v in offsets):
+                offsets.append(float(midpoint))
     if fs<=96000 and all(abs(v)>2000 for v in offsets):offsets.append(0.)
     selected=offsets[:result['budgets']['channels']];examined=0;rejected=0;truncated=0;exhausted=False
     for channel_index,offset in enumerate(selected):
@@ -163,20 +184,20 @@ def search_rs41(x,fs,bands,center_hz=0,max_channels=4,max_seconds=10,max_frames=
                     wire=received(length)
                     try:fields=checked_rs41_packet(wire)
                     except ValueError:rejected+=1;continue
-                    time=float((phase+(pos-.5)*step+.5)/rate);end=time+length*8/BAUD
+                    time=float((phase+(pos-.5)*step)/rate);end=time+length*8/BAUD
                     if time<0 or end>count/fs:truncated+=1;continue
                     score=float(np.percentile(abs(values[pos:pos+length*8]),10))
                     frame=dict(decoder='rs41_gfsk',hex=wire.hex(),crc_valid=True,fields=fields,
-                        time_seconds=time,time_end_seconds=end,channel=channel.copy(),frontend='gfsk_fm_nrz',
+                        time_seconds=time,time_end_seconds=end,channel=channel.copy(),frontend='gfsk_tone_correlation',
                         timing=dict(nominal_baud=BAUD,sample_phase=float(phase),sample_rate=float(rate),polarity=polarity,
-                            symbol_margin_p10_hz=score,phase_observations=1,
-                            selection='largest 10th-percentile symbol margin among phases with identical checked data'),
+                            tone_contrast_p10=score,phase_observations=1,
+                            selection='largest 10th-percentile absolute normalized tone contrast among phases with identical checked data'),
                         validation_scope=result['validation_scope'])
                     previous=next((f for f in result['frames'] if f['hex'][112:]==wire.hex()[112:]
                         and abs(f['time_seconds']-time)<2/BAUD and abs(f['channel']['offset_hz']-offset)<1500),None)
                     if previous:
                         seen=previous['timing']['phase_observations']+1
-                        if score>previous['timing']['symbol_margin_p10_hz']:previous.update(frame)
+                        if score>previous['timing']['tone_contrast_p10']:previous.update(frame)
                         previous['timing']['phase_observations']=seen
                     else:result['frames'].append(frame);accepted+=1
         result['channels_examined'].append(dict(channel,sample_phases_examined=phases,sync_headers_examined=used,
