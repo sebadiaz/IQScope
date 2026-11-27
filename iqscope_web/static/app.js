@@ -799,6 +799,10 @@ function renderScanCatalogue(result,jobId,inspect){
   repeated.checked = false;
   const search = $('scan-event-search'), mode = $('scan-search-mode');
   const searchResult = $('scan-search-result');
+  const selectionDownload = $('scan-selection-download');
+  selectionDownload.disabled = true;
+  selectionDownload.onclick = null;
+  let selectedEvents = [];
   search.value = '';mode.value = 'text';search.removeAttribute('aria-invalid');
   searchResult.textContent = '';
   if(!catalogue){filter.onchange=null;repeated.onchange=null;search.oninput=null;mode.onchange=null;$('scan-event-summary').textContent='Catalogue absent de ce bilan.';return;}
@@ -810,8 +814,37 @@ function renderScanCatalogue(result,jobId,inspect){
   }
   const searchable = new Map(catalogue.events.map(event => [event.id,
     scanSearchValues([event.id, event.family, event.fields])]));
+  selectionDownload.onclick = () => {
+    if (!selectedEvents.length) return;
+    const selection = {
+      schema_version: '0.1',
+      source_kind: 'iq_file_scan_event_selection',
+      source: catalogue.source,
+      sample_rate: catalogue.sample_rate,
+      center_frequency_hz: catalogue.center_frequency_hz,
+      total_samples: catalogue.total_samples,
+      time_reference: catalogue.time_reference,
+      position_kind: catalogue.position_kind,
+      matching_rule: catalogue.matching_rule,
+      source_catalogue_event_count: catalogue.event_count,
+      source_catalogue_artifact: catalogue.report_artifact,
+      filters: {family: filter.value, multiple_observations: repeated.checked,
+        search_mode: mode.value, query: search.value.trim()},
+      event_count: selectedEvents.length,
+      events: selectedEvents,
+      limitations: catalogue.limitations,
+      artifact_reference_scope: 'Paths refer to the original scan output directory.',
+    };
+    const url = URL.createObjectURL(new Blob([JSON.stringify(selection, null, 2)], {type: 'application/json'}));
+    const download = document.createElement('a');
+    download.href = url;download.download = 'scan-selection.json';
+    document.body.append(download);download.click();download.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  };
   function render(){
     list.replaceChildren();
+    selectedEvents = [];
+    selectionDownload.disabled = true;
     const query = search.value.trim().toLowerCase();
     const hex = query.replace(/\s/g, '');
     const valid = mode.value !== 'hex' || !query || /^(?:[0-9a-f]{2})+$/.test(hex);
@@ -835,7 +868,9 @@ function renderScanCatalogue(result,jobId,inspect){
       }
       return false;
     });
-    searchResult.textContent = `${events.length} événement(s) affiché(s) sur ${catalogue.event_count}. Les exports contiennent toute la passe.`;
+    selectedEvents = events;
+    selectionDownload.disabled = events.length === 0;
+    searchResult.textContent = `${events.length} événement(s) affiché(s) sur ${catalogue.event_count}. Les exports du catalogue complet contiennent toute la passe.`;
     if(!events.length){list.append(element('p','Aucune trame indexée pour cette sélection.','hint'));return;}
     for(const event of events){
       const card=element('div',undefined,'frame scan-event');

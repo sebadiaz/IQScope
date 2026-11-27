@@ -69,6 +69,7 @@
 <label>Type de recherche<select id="scan-search-mode"><option value="text">Texte ou identifiant</option><option value="hex">Octets hexadécimaux</option></select></label>
 <p id="scan-search-help" class="hint">Recherche dans les valeurs décodées. En hexadécimal, saisir des octets complets, par exemple 8D 40 62.</p>
 <p id="scan-search-result" class="hint" role="status" aria-live="polite"></p>
+<button id="scan-selection-download" type="button" class="secondary" disabled>Télécharger la sélection (JSON)</button>
 <div id="scan-event-list"></div><h3>Rapports par fenêtre</h3><div id="scan-window-list"></div>
 <button id="scan-resume" class="secondary" disabled>Reprendre le parcours</button></section>
 <section id="archive-results" class="panel results" hidden><h2>Historique AX.25 chargé</h2><p id="archive-summary" class="hint">Choisissez un historique sauvegardé.</p><p class="hint">Les FCS et champs de liaison sont revérifiés depuis les octets. Temps, fréquences et nombres d’observations restent les déclarations de l’archive ; les IQ d’origine ne sont pas disponibles.</p><a id="archive-json" hidden>Télécharger l’historique relu (JSON)</a> <a id="archive-kiss" hidden>Télécharger l’historique relu (KISS)</a><div id="archive-list"></div></section>

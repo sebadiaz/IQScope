@@ -62,7 +62,12 @@ indexés, par exemple `8D 40 62`. Une suite doit contenir un nombre pair de
 chiffres hexadécimaux. Les correspondances commencent sur une frontière d'octet.
 Le compteur indique le nombre d'événements affichés après combinaison de la
 recherche, de la famille et du filtre d'observations multiples. Les exports
-JSON et CSV conservent toute la passe.
+JSON et CSV du catalogue complet conservent toute la passe.
+Le bouton « Télécharger la sélection (JSON) » exporte les seuls événements
+affichés, avec les filtres utilisés, le temps dans le fichier source et les
+observations associées. Les chemins des binaires et des rapports renvoient
+au répertoire de scan d'origine. Le bouton devient indisponible quand la
+sélection est vide ou que la requête hexadécimale est invalide.
 
 Chaque passe produit aussi `scan-events.json`, repris intégralement dans
 `event_catalogue` du bilan. Il indexe les voies CRC déjà implémentées :

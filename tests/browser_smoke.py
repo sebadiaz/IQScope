@@ -95,6 +95,7 @@ def main():
                     assert all(b'\xd4' not in raw for raw in (ODD, EVEN, IDENT))
                     # Every header contains D4 across a nibble boundary, not as a byte.
                     search.fill('D4')
+                    expect(page.locator('#scan-selection-download')).to_be_disabled()
                     expect(page.locator('.scan-event')).to_have_count(0)
                     expect(search).to_have_attribute('aria-invalid', 'false')
                     for invalid in ('8D4', '8G'):
@@ -111,6 +112,14 @@ def main():
                     assert len(rows) == 3 and all(row['family'] == 'Mode S / ADS-B' for row in rows)
                     page.locator('#scan-event-repeated').uncheck()
                     expect(page.locator('.scan-event')).to_have_count(2)
+                    with page.expect_download() as selected_download:
+                        page.locator('#scan-selection-download').click()
+                    selected = json.loads(Path(selected_download.value.path()).read_text())
+                    assert selected['source_kind'] == 'iq_file_scan_event_selection'
+                    assert selected['source_catalogue_event_count'] == 3 and selected['event_count'] == 2
+                    assert selected['filters']['search_mode'] == 'hex'
+                    assert {e['hex'].lower() for e in selected['events']} == {ODD.hex(), EVEN.hex()}
+                    assert selected['time_reference'] == 'source_file_samples'
                     search.fill('')
                     mode.select_option('text')
                     expect(page.locator('.scan-event')).to_have_count(3)
