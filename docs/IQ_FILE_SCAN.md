@@ -52,6 +52,18 @@ parcours interrompu conserve les événements des fenêtres déjà analysées.
 Dans l’interface, le filtre « Événements avec plusieurs observations » se combine
 avec la sélection de famille. Le téléchargement CSV contient toute la passe.
 
+La recherche du catalogue propose deux modes. « Texte ou identifiant » cherche
+chaque mot dans les valeurs décodées, les identifiants d'événements et les
+familles, sans distinction de casse. Les indicatifs AX.25 incluent leur SSID,
+par exemple `N0CALL-1`. Les hypothèses de contrôle AX.25 non sélectionnées
+restent consultables dans les rapports de fenêtre.
+« Octets hexadécimaux » cherche une suite d'octets contigus dans les binaires
+indexés, par exemple `8D 40 62`. Une suite doit contenir un nombre pair de
+chiffres hexadécimaux. Les correspondances commencent sur une frontière d'octet.
+Le compteur indique le nombre d'événements affichés après combinaison de la
+recherche, de la famille et du filtre d'observations multiples. Les exports
+JSON et CSV conservent toute la passe.
+
 Chaque passe produit aussi `scan-events.json`, repris intégralement dans
 `event_catalogue` du bilan. Il indexe les voies CRC déjà implémentées :
 ADS-B DF17/18, AIS GMSK, groupes RDS sur FM, RS41 à CRC des données de blocs, AX.25 UI sur FSK/BPSK, AFSK1200/AX.25 et FM/AFSK1200/AX.25,

@@ -771,6 +771,17 @@ async function showScan(result,jobId){
   if(result.windows.length)await inspect(result.windows[0]);
   else {$('download').hidden=true;$('analysis-plots').hidden=true;$('signal-list').replaceChildren();$('frame-list').replaceChildren();$('metric-frames').textContent='0';$('metric-signals').textContent='0';$('metric-duration').textContent='0 s';$('file-window-info').hidden=true;}
 }
+function scanSearchValues(value) {
+  if (value === null || value === undefined) return [];
+  if (typeof value === 'object') {
+    const values = Object.entries(value)
+      .filter(([key]) => key !== 'control_candidates')
+      .flatMap(([, item]) => scanSearchValues(item));
+    if (value.callsign) values.push(`${value.callsign}-${value.ssid || 0}`.toLowerCase());
+    return values;
+  }
+  return [String(value).toLowerCase()];
+}
 function renderScanCatalogue(result,jobId,inspect){
   const catalogue=result.event_catalogue;
   const list=$('scan-event-list'),filter=$('scan-event-family');list.replaceChildren();filter.replaceChildren();
@@ -786,17 +797,45 @@ function renderScanCatalogue(result,jobId,inspect){
   }
   const repeated = $('scan-event-repeated');
   repeated.checked = false;
-  if(!catalogue){filter.onchange=null;repeated.onchange=null;$('scan-event-summary').textContent='Catalogue absent de ce bilan.';return;}
+  const search = $('scan-event-search'), mode = $('scan-search-mode');
+  const searchResult = $('scan-search-result');
+  search.value = '';mode.value = 'text';search.removeAttribute('aria-invalid');
+  searchResult.textContent = '';
+  if(!catalogue){filter.onchange=null;repeated.onchange=null;search.oninput=null;mode.onchange=null;$('scan-event-summary').textContent='Catalogue absent de ce bilan.';return;}
   $('scan-events-download').href=`/api/jobs/${jobId}/artifacts/${encodeURIComponent('scan/'+catalogue.report_artifact)}`;
   $('scan-events-download').download='scan-events.json';
   $('scan-event-summary').textContent=`${catalogue.event_count} événement(s) estimé(s) · ${catalogue.accepted_observations} observation(s) retenue(s) · ${catalogue.merged_observations} regroupement(s) · ${catalogue.deferred_observations} observation(s) hors budget · ${catalogue.deferred_references} référence(s) omise(s) · ${catalogue.rejected_observations} observation(s) refusée(s).`;
   for(const family of [...new Set(catalogue.events.map(e=>e.family))].sort()){
     const option=element('option',family);option.value=family;filter.append(option);
   }
+  const searchable = new Map(catalogue.events.map(event => [event.id,
+    scanSearchValues([event.id, event.family, event.fields])]));
   function render(){
     list.replaceChildren();
-    const events=catalogue.events.filter(e=>(!filter.value || e.family===filter.value) &&
-      (!repeated.checked || e.observation_count>1));
+    const query = search.value.trim().toLowerCase();
+    const hex = query.replace(/\s/g, '');
+    const valid = mode.value !== 'hex' || !query || /^(?:[0-9a-f]{2})+$/.test(hex);
+    search.setAttribute('aria-invalid', String(!valid));
+    if (!valid) {
+      searchResult.textContent = 'Saisir des octets hexadécimaux complets : deux chiffres par octet, espaces autorisés.';
+      return;
+    }
+    const terms = query.split(/\s+/).filter(Boolean);
+    const events = catalogue.events.filter(event => {
+      if (filter.value && event.family !== filter.value) return false;
+      if (repeated.checked && event.observation_count < 2) return false;
+      if (!query) return true;
+      if (mode.value === 'text') {
+        return terms.every(term => searchable.get(event.id).some(value => value.includes(term)));
+      }
+      // A match must start at a byte boundary, even when an odd-nibble match occurs first.
+      const bytes = event.hex.toLowerCase();
+      for (let index = 0; index <= bytes.length - hex.length; index += 2) {
+        if (bytes.startsWith(hex, index)) return true;
+      }
+      return false;
+    });
+    searchResult.textContent = `${events.length} événement(s) affiché(s) sur ${catalogue.event_count}. Les exports contiennent toute la passe.`;
     if(!events.length){list.append(element('p','Aucune trame indexée pour cette sélection.','hint'));return;}
     for(const event of events){
       const card=element('div',undefined,'frame scan-event');
@@ -814,7 +853,8 @@ function renderScanCatalogue(result,jobId,inspect){
       card.append(element('p',event.rf_center_known?formatFrequency(event.frequency_hz):`Décalage ${formatFrequency(event.channel_offset_hz)} · centre RF non renseigné.`));
       if(event.input_interpretation_status)card.append(element('p',`Interprétation d’entrée : ${event.input_interpretation_status}.`,'hint scan-event-input-warning'));
       if(event.experimental_observations || event.inferred_boundary_observations)card.append(element('p',`LoRa : ${event.experimental_observations} observation(s) en mode expérimental · ${event.inferred_boundary_observations} avec quart de chirp non confirmé. Voir les preuves dans la fenêtre.`,'hint scan-event-experimental'));
-      const scope=event.byte_scope==='payload_without_phy_crc'?'Charge utile PHY sans CRC':'Trame complète avec CRC/FCS';
+      const scope = event.family === 'RS41' ? 'CRC des données de blocs vérifiés · parité RS non vérifiée' :
+        event.byte_scope==='payload_without_phy_crc'?'Charge utile PHY sans CRC':'Trame complète avec CRC/FCS';
       card.append(element('p',`${scope} · ${event.hex.length/2} octets`));
       card.append(element('code',event.hex.length>128?event.hex.slice(0,128)+'…':event.hex));
       const binary=element('a','Télécharger les octets');binary.className='scan-event-binary';
@@ -833,7 +873,7 @@ function renderScanCatalogue(result,jobId,inspect){
       card.append(observations,button);list.append(card);
     }
   }
-  filter.onchange=render;repeated.onchange=render;render();
+  filter.onchange=render;repeated.onchange=render;search.oninput=render;mode.onchange=render;render();
 }
 function invalidateFileScan(){activeScan=null;$('scan-results').hidden=true;clearFileWindow();}
 function refreshFileNavigation(){
