@@ -68,6 +68,10 @@ affichés, avec les filtres utilisés, le temps dans le fichier source et les
 observations associées. Les chemins des binaires et des rapports renvoient
 au répertoire de scan d'origine. Le bouton devient indisponible quand la
 sélection est vide ou que la requête hexadécimale est invalide.
+Le téléchargement « Sélection (CSV) » reprend les mêmes colonnes et le même
+ordre chronologique que le CSV complet, avec uniquement les événements
+affichés. Le JSON de sélection conserve les filtres et les observations
+détaillées, tandis que les colonnes CSV facilitent la comparaison en tableur.
 
 Chaque passe produit aussi `scan-events.json`, repris intégralement dans
 `event_catalogue` du bilan. Il indexe les voies CRC déjà implémentées :

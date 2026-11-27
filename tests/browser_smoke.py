@@ -96,6 +96,7 @@ def main():
                     # Every header contains D4 across a nibble boundary, not as a byte.
                     search.fill('D4')
                     expect(page.locator('#scan-selection-download')).to_be_disabled()
+                    expect(page.locator('#scan-selection-csv')).to_be_disabled()
                     expect(page.locator('.scan-event')).to_have_count(0)
                     expect(search).to_have_attribute('aria-invalid', 'false')
                     for invalid in ('8D4', '8G'):
@@ -120,6 +121,14 @@ def main():
                     assert selected['filters']['search_mode'] == 'hex'
                     assert {e['hex'].lower() for e in selected['events']} == {ODD.hex(), EVEN.hex()}
                     assert selected['time_reference'] == 'source_file_samples'
+                    with page.expect_download() as csv_download:
+                        page.locator('#scan-selection-csv').click()
+                    with Path(csv_download.value.path()).open(newline='') as stream:
+                        selection_rows = list(csv.DictReader(stream))
+                    selected_ids = {event['id'] for event in selected['events']}
+                    assert selection_rows == [row for row in rows if row['id'] in selected_ids]
+                    assert len(selection_rows) == 2
+                    assert all(row['frequency_hz'] == '' for row in selection_rows)
                     search.fill('')
                     mode.select_option('text')
                     expect(page.locator('.scan-event')).to_have_count(3)

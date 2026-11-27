@@ -771,6 +771,13 @@ async function showScan(result,jobId){
   if(result.windows.length)await inspect(result.windows[0]);
   else {$('download').hidden=true;$('analysis-plots').hidden=true;$('signal-list').replaceChildren();$('frame-list').replaceChildren();$('metric-frames').textContent='0';$('metric-signals').textContent='0';$('metric-duration').textContent='0 s';$('file-window-info').hidden=true;}
 }
+function downloadTextFile(name, content, type) {
+  const url = URL.createObjectURL(new Blob([content], {type}));
+  const download = document.createElement('a');
+  download.href = url;download.download = name;
+  document.body.append(download);download.click();download.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
 function scanSearchValues(value) {
   if (value === null || value === undefined) return [];
   if (typeof value === 'object') {
@@ -800,6 +807,8 @@ function renderScanCatalogue(result,jobId,inspect){
   const search = $('scan-event-search'), mode = $('scan-search-mode');
   const searchResult = $('scan-search-result');
   const selectionDownload = $('scan-selection-download');
+  const selectionCSV = $('scan-selection-csv');
+  selectionCSV.disabled = true;selectionCSV.onclick = null;
   selectionDownload.disabled = true;
   selectionDownload.onclick = null;
   let selectedEvents = [];
@@ -835,16 +844,27 @@ function renderScanCatalogue(result,jobId,inspect){
       limitations: catalogue.limitations,
       artifact_reference_scope: 'Paths refer to the original scan output directory.',
     };
-    const url = URL.createObjectURL(new Blob([JSON.stringify(selection, null, 2)], {type: 'application/json'}));
-    const download = document.createElement('a');
-    download.href = url;download.download = 'scan-selection.json';
-    document.body.append(download);download.click();download.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    downloadTextFile('scan-selection.json', JSON.stringify(selection, null, 2), 'application/json');
+  };
+  selectionCSV.onclick = () => {
+    if (!selectedEvents.length) return;
+    const columns = ['id', 'family', 'decoder', 'source_sample_estimate', 'source_seconds_estimate',
+      'source_end_sample_estimate', 'channel_offset_hz', 'frequency_hz', 'observation_count',
+      'first_window_index', 'deferred_references', 'experimental_observations',
+      'inferred_boundary_observations', 'byte_scope', 'binary_artifact'];
+    const rows = selectedEvents.map(event => {
+      const values = {...event, first_window_index: event.observations[0]?.window_index,
+        frequency_hz: event.rf_center_known ? event.frequency_hz : null};
+      return columns.map(key => values[key]);
+    });
+    const cell = value => '"' + String(value ?? '').replace(/"/g, '""') + '"';
+    const csv = [columns, ...rows].map(row => row.map(cell).join(',')).join('\r\n') + '\r\n';
+    downloadTextFile('scan-selection.csv', csv, 'text/csv;charset=utf-8');
   };
   function render(){
     list.replaceChildren();
     selectedEvents = [];
-    selectionDownload.disabled = true;
+    selectionDownload.disabled = true;selectionCSV.disabled = true;
     const query = search.value.trim().toLowerCase();
     const hex = query.replace(/\s/g, '');
     const valid = mode.value !== 'hex' || !query || /^(?:[0-9a-f]{2})+$/.test(hex);
@@ -869,7 +889,7 @@ function renderScanCatalogue(result,jobId,inspect){
       return false;
     });
     selectedEvents = events;
-    selectionDownload.disabled = events.length === 0;
+    selectionDownload.disabled = events.length === 0;selectionCSV.disabled = events.length === 0;
     searchResult.textContent = `${events.length} événement(s) affiché(s) sur ${catalogue.event_count}. Les exports du catalogue complet contiennent toute la passe.`;
     if(!events.length){list.append(element('p','Aucune trame indexée pour cette sélection.','hint'));return;}
     for(const event of events){
