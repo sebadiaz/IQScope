@@ -46,11 +46,16 @@ def inspect_audio(audio,fs):
 
 def probe(entry,out,limit=1024*1024):
     request = urllib.request.Request(entry['url'],headers={'Range':f'bytes=0-{limit-1}',
-                                                         'User-Agent':'IQScope-audio-probe/0.9'})
+                                                         'User-Agent':'IQScope-audio-probe/0.9',
+                                                         'Accept-Encoding':'identity','Cache-Control':'no-cache'})
     with urllib.request.urlopen(request,timeout=30) as response:
         status = response.status
         content_type = response.headers.get('Content-Type','')
+        content_range = response.headers.get('Content-Range')
         prefix = read_prefix(response,limit)
+    print(json.dumps(dict(entry_id=entry['id'],http_status=status,http_content_type=content_type,
+        http_content_range=content_range,received_bytes=len(prefix),
+        prefix_sha256=hashlib.sha256(prefix).hexdigest(),first_16_bytes_hex=prefix[:16].hex())),flush=True)
     with tempfile.TemporaryDirectory() as directory:
         path = Path(directory)/'prefix.mp3'
         path.write_bytes(prefix)
