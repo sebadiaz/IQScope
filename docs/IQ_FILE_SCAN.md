@@ -163,3 +163,17 @@ l'indice 195 310 et les exports imbriqués de la fenêtre `[5,15]`. Les contrôl
 FCS, champs ambigus et origines source restent ceux des analyses ordinaires.
 Chromium vérifie également les filtres ADS-B/LoRa/AX.25, les binaires et le
 retour à la seconde observation d'un événement de l'enregistrement réel.
+
+## Archive de la sélection
+
+« Télécharger la sélection et les trames (ZIP) » regroupe les événements
+retenus dans `scan-selection.json`, leur table `scan-selection.csv` et les
+fichiers `events/event-NNNN.bin`. Les binaires proviennent des octets conservés
+dans le catalogue. Le JSON précise les filtres déclarés par le navigateur,
+les temps source et les observations. Les identifiants demandés déterminent
+la sélection, que le serveur remet dans l'ordre chronologique.
+
+Les chemins binaires sont relatifs à la racine du ZIP. Les références aux
+rapports de fenêtre dans les observations désignent toujours le dossier
+du scan original. Une archive accepte jusqu'à 128 événements distincts
+d'un parcours terminé, y compris un parcours arrêté avec résultats partiels.

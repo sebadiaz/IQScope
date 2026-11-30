@@ -1,10 +1,11 @@
 """Loopback-only HTTP API. Uploads, analysis jobs and rtl_tcp live snapshots."""
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import asynccontextmanager
+from copy import deepcopy
 import json
 import math
 import shutil
-from typing import Literal
+from typing import Annotated, Literal
 from pathlib import Path
 import tempfile
 import threading
@@ -24,6 +25,7 @@ from iqscope_decoders import capabilities
 from iqscope_audio import analyze_audio
 from iqscope_recordings import recordings, import_vksdr
 from iqscope_scan import scan_file
+from iqscope_scan_events import scan_selection_zip
 from .live import LiveReceiver, live_analysis_schedule
 
 MAX_UPLOAD = 128 * 1024 * 1024
@@ -41,6 +43,18 @@ class AnalyzeRequest(BaseModel):
     experimental_lora: bool = False
     scan: bool = False
     max_windows: int = Field(default=8,ge=1,le=32,strict=True)
+
+
+class ScanSelectionFilters(BaseModel):
+    family: str = Field(default='', max_length=64)
+    multiple_observations: bool = False
+    search_mode: Literal['text', 'hex'] = 'text'
+    query: str = Field(default='', max_length=512)
+
+
+class ScanSelectionRequest(BaseModel):
+    event_ids: list[Annotated[str, Field(pattern=r'^event-[0-9]{4}$')]] = Field(min_length=1, max_length=128)
+    filters: ScanSelectionFilters = Field(default_factory=ScanSelectionFilters)
 
 
 class LiveAnalysisRequest(BaseModel):
@@ -281,6 +295,25 @@ def create_app(root=None):
             active=service.jobs[job_id]['status'] in ('queued','running')
             if active:event.set()
             return dict(cancel_requested=active,boundary='after the current window')
+
+    @app.post('/api/jobs/{job_id}/scan-selection.zip')
+    def download_scan_selection(job_id: str, body: ScanSelectionRequest):
+        with service.lock:
+            job = service.jobs.get(job_id)
+            if job is None:
+                raise HTTPException(404, 'Job not found')
+            if job['status'] != 'completed':
+                raise HTTPException(409, 'Wait for the scan to finish')
+            result = job['result']
+            if result.get('source_kind') != 'iq_file_scan':
+                raise HTTPException(400, 'This job has no scan catalogue')
+            catalogue = deepcopy(result['event_catalogue'])
+        try:
+            data = scan_selection_zip(catalogue, body.event_ids, body.filters.model_dump())
+        except ValueError as error:
+            raise HTTPException(400, str(error)) from error
+        return Response(data, media_type='application/zip',
+                        headers={'Content-Disposition': 'attachment; filename="scan-selection.zip"'})
 
     @app.get('/api/jobs/{job_id}/artifacts/{name:path}')
     def artifact(job_id: str, name: str):

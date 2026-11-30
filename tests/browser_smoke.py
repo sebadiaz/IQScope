@@ -2,6 +2,8 @@
 from pathlib import Path
 import json
 import csv
+import io
+import zipfile
 import subprocess
 import os
 import sys
@@ -97,6 +99,7 @@ def main():
                     search.fill('D4')
                     expect(page.locator('#scan-selection-download')).to_be_disabled()
                     expect(page.locator('#scan-selection-csv')).to_be_disabled()
+                    expect(page.locator('#scan-selection-zip')).to_be_disabled()
                     expect(page.locator('.scan-event')).to_have_count(0)
                     expect(search).to_have_attribute('aria-invalid', 'false')
                     for invalid in ('8D4', '8G'):
@@ -128,6 +131,16 @@ def main():
                     selected_ids = {event['id'] for event in selected['events']}
                     assert selection_rows == [row for row in rows if row['id'] in selected_ids]
                     assert len(selection_rows) == 2
+                    with page.expect_download() as zip_download:
+                        page.locator('#scan-selection-zip').click()
+                    with zipfile.ZipFile(zip_download.value.path()) as archive:
+                        packed = json.loads(archive.read('scan-selection.json'))
+                        assert packed['event_count'] == 2
+                        packed_rows = list(csv.DictReader(io.StringIO(archive.read('scan-selection.csv').decode())))
+                        assert packed_rows == selection_rows
+                        for event in packed['events']:
+                            assert archive.read(event['binary_artifact']) == bytes.fromhex(event['hex'])
+                        assert packed['filters'] == selected['filters']
                     assert all(row['frequency_hz'] == '' for row in selection_rows)
                     search.fill('')
                     mode.select_option('text')

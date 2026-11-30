@@ -330,6 +330,42 @@ class WebTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(binary.content,frame())
         self.assertEqual([o['window_index'] for o in event['observations']],[1,2])
 
+    async def test_scan_selection_zip_contains_exact_bytes_and_rejects_invalid_selection(self):
+        import csv
+        import json
+        import zipfile
+        from test_scan_events import ax25, report
+        from test_ax25 import frame
+        from iqscope_scan_events import ScanEventCatalogue
+        catalogue = ScanEventCatalogue(24000, 0)
+        catalogue.observe(report([ax25(.6), ax25(.2)]), 1, 'window-001')
+        snapshot = catalogue.snapshot()
+        self.app.state.service.jobs['scan-test'] = dict(status='completed',
+            result=dict(source_kind='iq_file_scan', event_catalogue=snapshot))
+        url = '/api/jobs/scan-test/scan-selection.zip'
+        response = await self.client.post(url, headers=HEADERS,
+            json=dict(event_ids=['event-0001', 'event-0002'], filters=dict(query='test')))
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.headers['content-type'], 'application/zip')
+        with zipfile.ZipFile(io.BytesIO(response.content)) as archive:
+            self.assertIsNone(archive.testzip())
+            selected = json.loads(archive.read('scan-selection.json'))
+            rows = list(csv.DictReader(io.StringIO(archive.read('scan-selection.csv').decode())))
+            self.assertEqual([e['id'] for e in selected['events']], ['event-0002', 'event-0001'])
+            self.assertEqual(selected['filters']['query'], 'test')
+            self.assertEqual(len(rows), 2)
+            self.assertEqual(rows[0]['frequency_hz'], '')
+            for row in rows:
+                self.assertEqual(archive.read(row['binary_artifact']), frame())
+        for ids, code in [([], 422), (['../secret'], 422), (['event-9999'], 400),
+                          (['event-0001']*2, 400), (['event-0001']*129, 422)]:
+            response = await self.client.post(url, headers=HEADERS, json=dict(event_ids=ids))
+            self.assertEqual(response.status_code, code)
+        self.app.state.service.jobs['scan-test']['status'] = 'running'
+        response = await self.client.post(url, headers=HEADERS, json=dict(event_ids=['event-0001']))
+        self.assertEqual(response.status_code, 409)
+        self.assertEqual(snapshot, catalogue.snapshot())
+
     async def test_unsupported_seek_modes_and_noninteger_sample_offsets_are_rejected(self):
         response=await self.client.post('/api/analyses',json={'demo':True,'start_seconds':1},headers=HEADERS)
         self.assertEqual(response.status_code,400)

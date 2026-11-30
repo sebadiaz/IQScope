@@ -808,6 +808,9 @@ function renderScanCatalogue(result,jobId,inspect){
   const searchResult = $('scan-search-result');
   const selectionDownload = $('scan-selection-download');
   const selectionCSV = $('scan-selection-csv');
+  const selectionZIP = $('scan-selection-zip');
+  selectionZIP.disabled = true;selectionZIP.onclick = null;
+  let zipDownloading = false;
   selectionCSV.disabled = true;selectionCSV.onclick = null;
   selectionDownload.disabled = true;
   selectionDownload.onclick = null;
@@ -861,10 +864,36 @@ function renderScanCatalogue(result,jobId,inspect){
     const csv = [columns, ...rows].map(row => row.map(cell).join(',')).join('\r\n') + '\r\n';
     downloadTextFile('scan-selection.csv', csv, 'text/csv;charset=utf-8');
   };
+  async function downloadSelectionZIP() {
+    if (!selectedEvents.length || zipDownloading) return;
+    zipDownloading = true;selectionZIP.disabled = true;
+    const request = {
+      event_ids: selectedEvents.map(event => event.id),
+      filters: {family: filter.value, multiple_observations: repeated.checked,
+        search_mode: mode.value, query: search.value.trim()},
+    };
+    try {
+      const response = await fetch(`/api/jobs/${jobId}/scan-selection.zip`, {
+        method: 'POST', headers: {'X-IQScope': 'local', 'Content-Type': 'application/json'},
+        body: JSON.stringify(request),
+      });
+      if (!response.ok) {
+        const error = await response.json();
+        throw new Error(typeof error.detail === 'string' ? error.detail : 'Export ZIP impossible.');
+      }
+      downloadTextFile('scan-selection.zip', await response.blob(), 'application/zip');
+    } catch (error) {
+      status(error.message, 'error');
+    } finally {
+      zipDownloading = false;
+      if (selectionZIP.onclick === downloadSelectionZIP) selectionZIP.disabled = selectedEvents.length === 0;
+    }
+  }
+  selectionZIP.onclick = downloadSelectionZIP;
   function render(){
     list.replaceChildren();
     selectedEvents = [];
-    selectionDownload.disabled = true;selectionCSV.disabled = true;
+    selectionDownload.disabled = true;selectionCSV.disabled = true;selectionZIP.disabled = true;
     const query = search.value.trim().toLowerCase();
     const hex = query.replace(/\s/g, '');
     const valid = mode.value !== 'hex' || !query || /^(?:[0-9a-f]{2})+$/.test(hex);
@@ -890,6 +919,7 @@ function renderScanCatalogue(result,jobId,inspect){
     });
     selectedEvents = events;
     selectionDownload.disabled = events.length === 0;selectionCSV.disabled = events.length === 0;
+    selectionZIP.disabled = zipDownloading || events.length === 0;
     searchResult.textContent = `${events.length} événement(s) affiché(s) sur ${catalogue.event_count}. Les exports du catalogue complet contiennent toute la passe.`;
     if(!events.length){list.append(element('p','Aucune trame indexée pour cette sélection.','hint'));return;}
     for(const event of events){

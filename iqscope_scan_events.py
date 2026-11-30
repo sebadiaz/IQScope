@@ -1,6 +1,8 @@
 """Bounded CRC-rechecked event estimates within one automatic IQ file pass."""
 from copy import deepcopy
 import csv
+import io
+import zipfile
 import json
 import math
 import os
@@ -194,19 +196,59 @@ class ScanEventCatalogue:
             path=out/event['binary_artifact'];path.parent.mkdir(exist_ok=True)
             if not path.exists():
                 pending=path.with_suffix('.bin.tmp');pending.write_bytes(bytes.fromhex(event['hex']));os.replace(pending,path)
-        columns = ('id', 'family', 'decoder', 'source_sample_estimate', 'source_seconds_estimate',
+        pending_csv = out/'scan-events.csv.tmp'
+        pending_csv.write_text(scan_events_csv(snapshot['events']), encoding='utf-8', newline='')
+        os.replace(pending_csv, out/'scan-events.csv')
+        pending=out/'scan-events.json.tmp';pending.write_text(json.dumps(snapshot,indent=2));os.replace(pending,out/'scan-events.json')
+
+
+def scan_events_csv(events):
+    """Use the same chronological table for full scans and selections."""
+    columns = ('id', 'family', 'decoder', 'source_sample_estimate', 'source_seconds_estimate',
                    'source_end_sample_estimate', 'channel_offset_hz', 'frequency_hz', 'observation_count',
                    'first_window_index', 'deferred_references', 'experimental_observations',
                    'inferred_boundary_observations', 'byte_scope', 'binary_artifact')
-        pending_csv = out/'scan-events.csv.tmp'
-        with pending_csv.open('w', encoding='utf-8', newline='') as stream:
-            writer = csv.DictWriter(stream, fieldnames=columns)
-            writer.writeheader()
-            for event in snapshot['events']:
-                row = {name: event[name] for name in columns if name != 'first_window_index'}
-                row['first_window_index'] = event['observations'][0]['window_index']
-                if not event['rf_center_known']:
-                    row['frequency_hz'] = None
-                writer.writerow(row)
-        os.replace(pending_csv, out/'scan-events.csv')
-        pending=out/'scan-events.json.tmp';pending.write_text(json.dumps(snapshot,indent=2));os.replace(pending,out/'scan-events.json')
+    stream = io.StringIO(newline="")
+    writer = csv.DictWriter(stream, fieldnames=columns)
+    writer.writeheader()
+    for event in events:
+        row = {name: event[name] for name in columns if name != "first_window_index"}
+        row["first_window_index"] = event["observations"][0]["window_index"]
+        if not event["rf_center_known"]:
+            row["frequency_hz"] = None
+        writer.writerow(row)
+    return stream.getvalue()
+
+
+def scan_selection_zip(catalogue, event_ids, filters):
+    """Package retained catalogue bytes with relative paths inside the archive."""
+    identifiers = set(event_ids)
+    if not 1 <= len(event_ids) <= 128 or len(identifiers) != len(event_ids):
+        raise ValueError('Select between 1 and 128 distinct events')
+    events = [deepcopy(event) for event in catalogue['events'] if event['id'] in identifiers]
+    if len(events) != len(identifiers):
+        raise ValueError('An event is absent from this scan catalogue')
+    selection = {key: catalogue.get(key) for key in (
+        'source', 'sample_rate', 'center_frequency_hz', 'total_samples',
+        'time_reference', 'position_kind', 'matching_rule', 'limitations')}
+    selection.update(schema_version='0.1', source_kind='iq_file_scan_event_selection',
+        filters=filters, event_count=len(events), events=events,
+        source_catalogue_event_count=catalogue['event_count'],
+        binary_reference_scope='Paths relative to the ZIP root; bytes copied from the retained catalogue.',
+        window_report_reference_scope='Observation report paths refer to the original scan directory.',
+        filters_scope='Client-declared filters; selection is determined by the requested event identifiers.')
+    output = io.BytesIO()
+    with zipfile.ZipFile(output, 'w', zipfile.ZIP_DEFLATED) as archive:
+        for event in events:
+            path = f"events/{event['id']}.bin"
+            if event['binary_artifact'] != path or '/' in event['id'] or '\\' in event['id']:
+                raise ValueError('Invalid event binary reference')
+            archive.writestr(path, bytes.fromhex(event['hex']))
+        archive.writestr('scan-selection.json', json.dumps(selection, indent=2))
+        archive.writestr('scan-selection.csv', scan_events_csv(events))
+        archive.writestr('LIRE-MOI.txt',
+            'Sélection IQScope\nLes fichiers events/*.bin contiennent les octets du catalogue. '
+            'Les temps sont exprimés dans le fichier IQ source. '
+            'Les rapports de fenêtre référencés dans les observations restent dans le dossier du scan original. '
+            'Le regroupement des observations est une estimation.\n')
+    return output.getvalue()
