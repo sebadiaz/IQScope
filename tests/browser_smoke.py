@@ -44,6 +44,17 @@ def main():
                 expect(page.locator("#status-text")).to_have_text(re.compile("^Analyse terminée"), timeout=30000)
                 assert page.locator('#metric-signals').inner_text() == '2'
                 assert page.locator('#metric-frames').inner_text() == '0'
+                demo_report = page.request.get(urljoin(page.url, page.locator('#download').get_attribute('href'))).json()
+                with page.expect_download() as spectral_download:
+                    page.locator('.signal-measurements-download').click()
+                with Path(spectral_download.value.path()).open(newline='') as stream:
+                    spectral_rows = list(csv.DictReader(stream))
+                assert len(spectral_rows) == len(demo_report['signals']) == 2
+                for row, band in zip(spectral_rows, demo_report['signals']):
+                    assert int(row['id']) == band['id']
+                    assert float(row['offset_hz']) == band['offset_hz']
+                    assert float(row['frequency_hz']) == demo_report['center_frequency_hz'] + band['offset_hz']
+                    assert float(row['spectral_contrast_db']) == band['spectral_snr_db']
                 page.locator('.signal summary').last.click()
                 assert page.locator('audio').count() >= 1
                 assert page.locator('#download').is_visible()

@@ -160,6 +160,24 @@ function renderSystemSummary(report) {
   container.append(section);
 }
 
+function signalMeasurementsCSV(report) {
+  const columns = ['id', 'offset_hz', 'frequency_hz', 'bandwidth_hz', 'band_low_offset_hz',
+    'band_high_offset_hz', 'spectral_contrast_db', 'status', 'envelope_variation',
+    'frequency_deviation_p90_hz', 'channel_sample_rate_hz'];
+  const knownCenter = report.source_kind !== 'receiver_audio' && Number.isFinite(report.center_frequency_hz) && report.center_frequency_hz !== 0;
+  const rows = (report.signals || []).map(signal => [signal.id, signal.offset_hz,
+    knownCenter ? report.center_frequency_hz + signal.offset_hz : null, signal.bandwidth_hz,
+    signal.band_edges_hz?.[0], signal.band_edges_hz?.[1], signal.spectral_snr_db, signal.status,
+    signal.measurements?.envelope_variation, signal.measurements?.frequency_deviation_p90_hz,
+    signal.measurements?.channel_sample_rate]);
+  const cell = value => {
+    let text = String(value ?? '');
+    if (typeof value === 'string' && /^[\s]*[=+@\-]/.test(text)) text = "'" + text;
+    return '"' + text.replace(/"/g, '""') + '"';
+  };
+  return [columns, ...rows].map(row => row.map(cell).join(',')).join('\r\n') + '\r\n';
+}
+
 function showReport(report, jobId, artifactPrefix='') {
   renderSystemSummary(report);
   $('analysis-plots').hidden=false;
@@ -185,6 +203,12 @@ function showReport(report, jobId, artifactPrefix='') {
   $('metric-duration').textContent=`${report.analyzed_seconds.toFixed(2)} s`;
   $('download').href=`/api/jobs/${jobId}/artifacts/${encodeURIComponent(artifactPrefix+'report.json')}`; $('download').hidden=false;
   const list=$('signal-list');list.replaceChildren();
+  if (signals.length && report.source_kind !== 'receiver_audio') {
+    const exportButton = element('button', 'Télécharger les mesures spectrales (CSV)', 'secondary signal-measurements-download');
+    exportButton.type = 'button';
+    exportButton.onclick = () => downloadTextFile('mesures-spectrales.csv', signalMeasurementsCSV(report), 'text/csv;charset=utf-8');
+    list.append(exportButton);
+  }
   if(report.interpretation_status==='unverified_byte_order_and_header_layout'){
     list.append(element('p',`Hypothèse de lecture ${report.interpretation_datatype || ''}. Type, ordre des octets et en-tête non validés ; le taux provient d’une convention de nom ou des auteurs, sans mesure indépendante.`,'hint'));
   }
