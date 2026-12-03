@@ -627,6 +627,8 @@ def main():
                     page.locator('#meta-file').set_input_files(str(meta))
                     page.get_by_role('button',name='Analyser automatiquement').click()
                     expect(page.locator('.fsk-bits').first).to_be_visible(timeout=30000)
+                    expect(page.locator('.system-candidate-item').filter(has_text='2-FSK')).to_have_count(1)
+                    expect(page.locator('.system-summary')).to_contain_text('sans identification confirmée du protocole')
                     assert page.locator('.fsk-bits').first.inner_text() in expected
                     expect(page.locator('.fsk-frequency').first).to_have_text(re.compile('0.0353[0-9]+ MHz'))
                     binary_link = page.get_by_role('link',name='Télécharger le binaire compacté')

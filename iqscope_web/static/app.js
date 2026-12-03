@@ -131,16 +131,33 @@ function renderSystemSummary(report) {
     lora_preamble: ['LoRa PHY', 'CRC des charges utiles prises en charge'],
   };
   const found = (report.wideband_trials || []).filter(trial => known[trial.decoder] && Array.isArray(trial.frames) && trial.frames.length);
-  if (!found.length) return;
+  const candidateNames = {
+    fsk2_generic: '2-FSK', fsk4_generic: '4-FSK', psk_generic: 'BPSK / QPSK',
+    qam16_generic: '16-QAM', ofdm_cp: 'Préfixe cyclique compatible OFDM',
+    cw_morse: 'CW / Morse', rtty_ita2: 'RTTY / ITA2',
+  };
+  const candidates = (report.wideband_trials || []).filter(trial =>
+    candidateNames[trial.decoder] && Array.isArray(trial.candidates) && trial.candidates.length);
+  if (!found.length && !candidates.length) return;
   const section = element('section', undefined, 'system-summary');
-  section.append(element('h3', 'Systèmes avec trames contrôlées'));
-  section.append(element('p', 'Observations dans cette fenêtre. Les CRC contrôlent les données reçues et ne garantissent pas l’identité de l’émetteur.', 'hint'));
+  if (found.length) section.append(element('h3', 'Systèmes avec trames contrôlées'));
+  if (found.length) section.append(element('p', 'Observations dans cette fenêtre. Les CRC contrôlent les données reçues et ne garantissent pas l’identité de l’émetteur.', 'hint'));
   const list = element('ul');
   for (const trial of found) {
     const [name, evidence] = known[trial.decoder];
     list.append(element('li', `${name} · ${trial.frames.length} observation(s) · ${evidence}`, 'system-summary-item'));
   }
-  section.append(list);container.append(section);
+  if (found.length) section.append(list);
+  if (candidates.length) {
+    section.append(element('h3', 'Indices de modulation et de codage'));
+    section.append(element('p', 'Hypothèses issues des essais dans cette fenêtre, sans identification confirmée du protocole. Plusieurs hypothèses peuvent concerner le même signal.', 'hint'));
+    const candidatesList = element('ul');
+    for (const trial of candidates) {
+      candidatesList.append(element('li', `${candidateNames[trial.decoder]} · ${trial.candidates.length} candidat(s)`, 'system-candidate-item'));
+    }
+    section.append(candidatesList);
+  }
+  container.append(section);
 }
 
 function showReport(report, jobId, artifactPrefix='') {
