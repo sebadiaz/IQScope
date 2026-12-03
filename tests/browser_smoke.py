@@ -69,6 +69,8 @@ def main():
                     page.get_by_role('button', name='Analyser automatiquement').click()
                     expect(page.locator('#status-text')).to_have_text(re.compile('^Analyse terminée'), timeout=30000)
                     expect(page.locator('#metric-frames')).to_have_text('3')
+                    expect(page.locator('.system-summary-item')).to_have_count(1)
+                    expect(page.locator('.system-summary-item')).to_contain_text('Mode S / ADS-B · 3 observation(s) · CRC-24')
                     expect(page.locator('.adsb-callsign')).to_contain_text('KLM1023')
                     expect(page.locator('.adsb-position')).to_contain_text('52.25720')
                     expect(page.locator('.adsb-position')).to_contain_text('3.91937')

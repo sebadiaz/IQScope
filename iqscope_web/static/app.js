@@ -117,7 +117,34 @@ function drawPskConstellation(canvas, data) {
     ctx.beginPath();ctx.arc(w/2+data.i[i]*scale,h/2-data.q[i]*scale,2,0,2*Math.PI);ctx.fill();
   }
 }
+function renderSystemSummary(report) {
+  const container = $('system-summary');
+  container.replaceChildren();
+  const known = {
+    adsb_1090es: ['Mode S / ADS-B', 'CRC-24 des trames'],
+    ais_gmsk: ['AIS', 'FCS des trames'],
+    rds_fm: ['RDS', 'CRC des blocs'],
+    rs41_gfsk: ['RS41', 'CRC des données de blocs ; parité RS non vérifiée'],
+    ax25_ui: ['AX.25', 'FCS des trames'],
+    afsk1200_ax25: ['AFSK1200 / AX.25', 'FCS des trames'],
+    afsk1200_fm_ax25: ['FM / AFSK1200 / AX.25', 'FCS des trames'],
+    lora_preamble: ['LoRa PHY', 'CRC des charges utiles prises en charge'],
+  };
+  const found = (report.wideband_trials || []).filter(trial => known[trial.decoder] && Array.isArray(trial.frames) && trial.frames.length);
+  if (!found.length) return;
+  const section = element('section', undefined, 'system-summary');
+  section.append(element('h3', 'Systèmes avec trames contrôlées'));
+  section.append(element('p', 'Observations dans cette fenêtre. Les CRC contrôlent les données reçues et ne garantissent pas l’identité de l’émetteur.', 'hint'));
+  const list = element('ul');
+  for (const trial of found) {
+    const [name, evidence] = known[trial.decoder];
+    list.append(element('li', `${name} · ${trial.frames.length} observation(s) · ${evidence}`, 'system-summary-item'));
+  }
+  section.append(list);container.append(section);
+}
+
 function showReport(report, jobId, artifactPrefix='') {
+  renderSystemSummary(report);
   $('analysis-plots').hidden=false;
   $('file-window-info').hidden=!report.source_window;
   if(report.source_window){const w=report.source_window;$('file-window-info').textContent=`Fichier : ${w.start_seconds.toFixed(6)}–${w.end_seconds.toFixed(6)} s sur ${w.total_seconds.toFixed(6)} s · échantillons [${w.start_sample}, ${w.end_sample}). Les temps des décodeurs sont relatifs au début de cette fenêtre.`;}
@@ -769,7 +796,7 @@ async function showScan(result,jobId){
     row.append(button);list.append(row);
   }
   if(result.windows.length)await inspect(result.windows[0]);
-  else {$('download').hidden=true;$('analysis-plots').hidden=true;$('signal-list').replaceChildren();$('frame-list').replaceChildren();$('metric-frames').textContent='0';$('metric-signals').textContent='0';$('metric-duration').textContent='0 s';$('file-window-info').hidden=true;}
+  else {$('system-summary').replaceChildren();$('download').hidden=true;$('analysis-plots').hidden=true;$('signal-list').replaceChildren();$('frame-list').replaceChildren();$('metric-frames').textContent='0';$('metric-signals').textContent='0';$('metric-duration').textContent='0 s';$('file-window-info').hidden=true;}
 }
 function downloadTextFile(name, content, type) {
   const url = URL.createObjectURL(new Blob([content], {type}));
