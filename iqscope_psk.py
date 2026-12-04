@@ -1,4 +1,4 @@
-"""Conservative blind rectangular/RRC BPSK/QPSK trials; no protocol validation."""
+"""Conservative blind rectangular BPSK/QPSK/8-PSK and RRC BPSK/QPSK trials; no protocol validation."""
 import math
 import numpy as np
 from scipy import signal, optimize
@@ -6,9 +6,9 @@ from iqscope_fsk import recover_clock
 
 
 def _decode_rectangular(x, fs, max_seconds=3, max_bits=50000):
-    result = {'decoder':'psk_generic','family':'BPSK / QPSK','candidates':[],
+    result = {'decoder':'psk_generic','family':'BPSK / QPSK / 8-PSK','candidates':[],
               'validation_scope':'phase clusters and symbol timing only; no protocol, CRC or authenticity',
-              'limitations':['Rectangular, stationary single-carrier BPSK/QPSK only; not RRC-shaped PSK, OQPSK or QAM.',
+              'limitations':['Rectangular, stationary single-carrier BPSK/QPSK/8-PSK only; not RRC-shaped PSK, OQPSK or QAM.',
                               '20 baud to min(9600, sample_rate/8); carrier offset must be within sample_rate/(2*M).',
                               'Absolute rotation, I/Q conjugation, bit mapping and byte alignment remain ambiguous.',
                               'Bursts, fading, clock drift and overlapping signals may fail; baud aliases remain possible.']}
@@ -26,7 +26,7 @@ def _decode_rectangular(x, fs, max_seconds=3, max_bits=50000):
         return dict(result,status='no_consistent_candidate')
     unit=x/np.maximum(amplitude,1e-15)
     time=np.arange(count)/fs
-    for order in (2,4):
+    for order in (2,4,8):
         # A power-spectrum line removes symbols without unwrapping through
         # transition fades. Refine inside one FFT bin, then estimate phase.
         powered=unit**order
@@ -50,7 +50,7 @@ def _decode_rectangular(x, fs, max_seconds=3, max_bits=50000):
         labels=np.mod(np.rint(np.angle(corrected)*order/(2*np.pi)).astype(int),order)
         error=np.angle(corrected*np.exp(-2j*np.pi*labels/order))
         rms=float(np.sqrt(np.mean(error**2)))
-        if rms>.15 or min(np.mean(labels==k) for k in range(order))<.1:
+        if rms>.15 or min(np.mean(labels==k) for k in range(order)) < (.075 if order == 8 else .1):
             continue
         indices=np.flatnonzero(labels[1:]!=labels[:-1])
         if len(indices)<32 or len(indices)>60000:
@@ -58,7 +58,8 @@ def _decode_rectangular(x, fs, max_seconds=3, max_bits=50000):
         # A filtered phase jump can briefly cross an intermediate rank.
         groups=np.r_[0,np.flatnonzero(np.diff(indices)>3)+1,len(indices)]
         edges=np.array([(indices[a]+indices[b-1])/2+.5 for a,b in zip(groups[:-1],groups[1:])])
-        clock=recover_clock(edges,fs,max_bits//(1 if order==2 else 2))
+        bits_per_symbol = {2: 1, 4: 2, 8: 3}[order]
+        clock=recover_clock(edges,fs,max_bits//bits_per_symbol)
         if clock is None:
             continue
         centers,residual,total=clock
@@ -66,9 +67,9 @@ def _decode_rectangular(x, fs, max_seconds=3, max_bits=50000):
             continue
         samples=np.interp(centers,np.arange(count),corrected.real)+1j*np.interp(centers,np.arange(count),corrected.imag)
         symbols=np.mod(np.rint(np.angle(samples)*order/(2*np.pi)).astype(int),order)
-        bits=''.join(format(int(value),'01b' if order==2 else '02b') for value in symbols)
+        bits=''.join(format(int(value),f'0{bits_per_symbol}b') for value in symbols)
         constellation=samples[np.unique(np.linspace(0,len(samples)-1,min(512,len(samples)),dtype=int))]
-        candidate={'modulation':'BPSK' if order==2 else 'QPSK','symbols':''.join(map(str,symbols.tolist())),
+        candidate={'modulation':{2:'BPSK',4:'QPSK',8:'8-PSK'}[order],'symbols':''.join(map(str,symbols.tolist())),
                    'bits':bits,'symbol_count':len(symbols),'bit_count':len(bits),
                    'bit_budget_reached':total>len(symbols),'packed_padding_bits':(-len(bits))%8,
                    'byte_alignment':'arbitrary first recovered symbol; MSB-first packing, zero-padded final byte',
@@ -91,7 +92,7 @@ def decode_psk(x, fs, max_seconds=3, max_bits=50000, quality_start_seconds=0):
     if not math.isfinite(quality_start_seconds) or quality_start_seconds<0:
         raise ValueError('PSK quality start must be finite and nonnegative')
     result=_decode_rectangular(x,fs,max_seconds,max_bits)
-    result['limitations'][0]='Stationary rectangular or bounded RRC BPSK/QPSK trials; not OQPSK, differential PSK or QAM.'
+    result['limitations'][0]='Stationary rectangular BPSK/QPSK/8-PSK and bounded RRC BPSK/QPSK trials; not OQPSK, differential PSK or QAM.'
     result['limitations'].append('RRC: strongest envelope clock line only, >=100 examined symbols, rolloff trials .2/.35/.5; feed-forward window fit, not continuous tracking.')
     if result['candidates'] or result['status']=='not_applicable':
         for candidate in result['candidates']:

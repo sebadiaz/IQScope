@@ -1,6 +1,6 @@
-# Première chaîne automatique BPSK / QPSK
+# Récupération automatique BPSK / QPSK / 8-PSK
 
-IQScope essaie automatiquement une récupération BPSK/QPSK dans les analyses IQ de fichiers et d’instantanés SDR. Cette étape produit des **symboles et bits candidats**, pas à elle seule un protocole reconnu ni des trames vérifiées. Une voie séparée vérifie maintenant G3RUH/AX.25 UI sur les candidats BPSK ; voir [la référence radio](PSK_RADIO.md). Aucun décodeur externe n’est nécessaire.
+IQScope essaie automatiquement une récupération BPSK/QPSK et 8-PSK rectangulaire dans les analyses IQ de fichiers et d’instantanés SDR. Cette étape produit des **symboles et bits candidats**, pas à elle seule un protocole reconnu ni des trames vérifiées. Une voie séparée vérifie maintenant G3RUH/AX.25 UI sur les candidats BPSK ; voir [la référence radio](PSK_RADIO.md). Aucun décodeur externe n’est nécessaire.
 
 ## Algorithme et preuves
 
@@ -28,7 +28,7 @@ La rotation absolue, la conjugaison I/Q, la correspondance bits/symboles et l’
 
 ## Interface et artefacts
 
-La carte BPSK/QPSK montre le débit estimé, la correction de porteuse, l’offset du canal, une constellation normalisée et les 256 premiers bits. La carte précise la voie rectangulaire ou le filtre RRC essayé et son EVM. Le rapport JSON contient les symboles, les bits, la constellation et les mesures complètes. Les liens permettent de télécharger les bits texte, les bits empaquetés, les rangs de symbole et `psk-candidates.json`.
+La carte BPSK/QPSK/8-PSK montre le débit estimé, la correction de porteuse, l’offset du canal, une constellation normalisée et les 256 premiers bits. La carte précise la voie rectangulaire ou le filtre RRC essayé et son EVM. Le rapport JSON contient les symboles, les bits, la constellation et les mesures complètes. Les liens permettent de télécharger les bits texte, les bits empaquetés, les rangs de symbole et `psk-candidates.json`.
 
 Les candidats PSK seuls n’augmentent pas le compteur des trames à CRC valide. Les trames G3RUH/AX.25 UI vérifiées séparément l’augmentent. Le centre RF absolu reste absent si aucune fréquence de capture n’a été fournie. Les fenêtres SDR sont analysées indépendamment, sans boucle de synchronisation persistante entre fenêtres. Un suivi de phase BPSK local à la fenêtre complète les essais à porteuse constante.
 
@@ -36,6 +36,21 @@ Les candidats PSK seuls n’augmentent pas le compteur des trames à CRC valide.
 
 Les références sont **synthétiques**, avec données aléatoires connues, bruit, fréquence et phase décalées, origine temporelle fractionnaire et plusieurs débits non entiers. Les symboles récupérés sont comparés aux symboles émis en tenant compte des rotations et conjugaisons possibles. Un mélange numérique BPSK/QPSK vérifie la recherche de deux canaux sans fournir leurs centres au décodeur. Des références RRC sont produites par un générateur indépendant dans le domaine fréquentiel, sans appeler le filtre du décodeur. Elles couvrent trois roll-off, plusieurs débits, des erreurs constantes d’horloge de +175 et −250 ppm, un décalage temporel fractionnaire et des fréquences porteuses positives/négatives. Un mélange de deux canaux RRC vérifie aussi la séparation automatique. Les contrôles bruit, silence, porteuse, AM, FSK, 8-PSK filtrée et 16-QAM doivent s’abstenir dans les cas testés. Les limites de durée/bits et la conservation des exports sont également vérifiées.
 
-Chromium importe les quatre références synthétiques (BPSK/QPSK rectangulaires et RRC) par les vrais chemins de l’interface, affiche les constellations et vérifie le rapport téléchargé. Ces cas restent synthétiques. Une référence audio radio PW-Sat2 complète désormais cette validation, avec quatre trames AX.25 UI à CRC valide ; AO-73 fournit désormais 256 octets via la voie AO-40 FEC, sans CRC, tandis que les candidats PSK génériques restent refusés. Détails et limites : [PSK_RADIO.md](PSK_RADIO.md).
+Chromium importe les références synthétiques BPSK/QPSK rectangulaires et RRC ainsi que 8-PSK rectangulaire par les vrais chemins de l’interface, affiche les constellations et vérifie le rapport téléchargé. Ces cas restent synthétiques. Une référence audio radio PW-Sat2 complète désormais cette validation, avec quatre trames AX.25 UI à CRC valide ; AO-73 fournit désormais 256 octets via la voie AO-40 FEC, sans CRC, tandis que les candidats PSK génériques restent refusés. Détails et limites : [PSK_RADIO.md](PSK_RADIO.md).
 
 Les prochaines étapes sont davantage de captures PSK indépendantes et des IQ RF originaux, une couverture plus large des filtres et débits, les dérives d’horloge variables, les boucles de suivi de fréquence/phase, puis des protocoles précis avec préambule, FEC et CRC documentés.
+
+La 8-PSK est prise en charge par l’essai rectangulaire stationnaire. La
+récupération de l’horloge, de la fréquence et de la phase reste automatique ;
+les rangs de phase sont convertis en trois bits en binaire naturel. Rotation,
+conjugaison, correspondance des bits et alignement ne sont pas établis.
+Cette voie ne vérifie ni préambule ni CRC. Elle est testée sur des IQ
+synthétiques ; les 8-PSK à impulsions RRC et les captures RF originales ne
+sont pas encore validées.
+
+En large bande, la recherche PSK ne traite que les bandes détectées de
+48 kHz ou moins. Une 8-PSK rectangulaire synthétique à 1200 bauds et fort
+rapport signal/bruit a produit une bande spectrale détectée d’environ 70 kHz
+et n’a donc pas été essayée automatiquement. Avec une hypothèse de canal
+de 12 kHz fournie au récepteur, ses symboles ont été récupérés. Cela ne
+valide pas la sélection automatique du canal dans ce cas.

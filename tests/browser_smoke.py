@@ -544,7 +544,7 @@ def main():
                 # PSK uses synthetic references: no claim of real-radio validation.
                 from test_psk import fixture as psk_fixture, equivalent as psk_equivalent
                 from test_psk_rrc import fixture as psk_rrc_fixture
-                for order,shape in [(2,'rectangular_trial'),(4,'rectangular_trial'),(2,'rrc_trial'),(4,'rrc_trial')]:
+                for order,shape in [(2,'rectangular_trial'),(4,'rectangular_trial'),(8,'rectangular_trial'),(2,'rrc_trial'),(4,'rrc_trial')]:
                     import numpy as np
                     if shape=='rrc_trial':
                         x,fs,expected,_=psk_rrc_fixture(order,clock_ppm=175)
@@ -559,7 +559,7 @@ def main():
                         page.locator('#meta-file').set_input_files(str(meta))
                         page.get_by_role('button',name='Analyser automatiquement').click()
                         card=page.locator('.psk-candidate').first
-                        modulation='BPSK' if order==2 else 'QPSK'
+                        modulation={2:'BPSK',4:'QPSK',8:'8-PSK'}[order]
                         expect(card).to_contain_text(f'{modulation} · symboles candidats, sans CRC',timeout=30000)
                         expect(card).to_contain_text('Protocole non identifié')
                         expect(card.locator('canvas')).to_be_visible()

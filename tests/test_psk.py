@@ -37,6 +37,30 @@ class PskTests(unittest.TestCase):
                     self.assertEqual(len(c['bits']),len(c['symbols'])*(1 if order==2 else 2))
                     self.assertLessEqual(len(c['constellation']['i']),512)
 
+    def test_rectangular_eight_psk_and_bit_budget(self):
+        x, fs, expected = fixture(8, baud=317, offset=-317.25)
+        result = decode_psk(x, fs, max_bits=600)
+        self.assertEqual(len(result['candidates']), 1)
+        candidate = result['candidates'][0]
+        self.assertEqual(candidate['modulation'], '8-PSK')
+        self.assertTrue(equivalent(candidate['symbols'], expected, 8))
+        self.assertEqual(candidate['bit_count'], 3*candidate['symbol_count'])
+        self.assertLessEqual(candidate['bit_count'], 600)
+        self.assertTrue(candidate['bit_budget_reached'])
+        self.assertAlmostEqual(candidate['parameters']['baud'], 317, delta=1.6)
+        self.assertAlmostEqual(candidate['parameters']['carrier_offset_hz'], -317.25, delta=.2)
+        self.assertEqual(candidate['evidence']['checksum'], 'not_checked')
+
+    def test_eight_psk_detected_on_translated_wideband_channel(self):
+        x, fs, expected = fixture(8, fs=192000, baud=1200, offset=273.4)
+        time = np.arange(len(x))/fs
+        wide = x*np.exp(2j*np.pi*40000*time)
+        result = search_psk(wide, fs, [dict(offset_hz=40000, bandwidth_hz=12000, spectral_snr_db=20)], center_hz=145000000)
+        candidates = [candidate for candidate in result['candidates'] if candidate['modulation'] == '8-PSK']
+        self.assertEqual(len(candidates), 1)
+        self.assertTrue(equivalent(candidates[0]['symbols'], expected, 8))
+        self.assertAlmostEqual(candidates[0]['channel']['offset_hz'], 40273.4, delta=1)
+
     def test_noise_tone_fsk_and_am_abstain(self):
         from test_fsk import fixture as fsk_fixture
         rng=np.random.default_rng(44)

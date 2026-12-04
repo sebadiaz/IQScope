@@ -132,7 +132,7 @@ function renderSystemSummary(report) {
   };
   const found = (report.wideband_trials || []).filter(trial => known[trial.decoder] && Array.isArray(trial.frames) && trial.frames.length);
   const candidateNames = {
-    fsk2_generic: '2-FSK', fsk4_generic: '4-FSK', psk_generic: 'BPSK / QPSK',
+    fsk2_generic: '2-FSK', fsk4_generic: '4-FSK', psk_generic: 'BPSK / QPSK / 8-PSK',
     qam16_generic: '16-QAM', ofdm_cp: 'Préfixe cyclique compatible OFDM',
     cw_morse: 'CW / Morse', rtty_ita2: 'RTTY / ITA2',
   };
