@@ -4,6 +4,8 @@ Version : 0.1 — 25 octobre 2026. Statut : architecture cible proposée, exigen
 
 Complément de périmètre : [Protocoles propriétaires, documentation partielle et rétro-ingénierie](PROTOCOLES_NON_DOCUMENTES.md). Une documentation officielle publique n’est pas requise ; les preuves et la provenance restent nécessaires.
 
+Complément de spécification : [Signaux radio militaires et formes d'onde associées](SPEC_SIGNAUX_MILITAIRES.md) — objectifs d'analyse, niveaux de preuve, profils à étudier et critères de validation.
+
 ## Sommaire
 
 1. Vision et périmètre
