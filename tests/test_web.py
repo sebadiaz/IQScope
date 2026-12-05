@@ -273,6 +273,12 @@ class WebTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(encoded.json(),artifact.json())
         summary=await self.client.get(f"/api/jobs/{job['id']}/artifacts/scan/scan-report.json")
         self.assertEqual(summary.json(),result)
+        name = result['spectral_measurements_artifact']
+        spectral = await self.client.get(f"/api/jobs/{job['id']}/artifacts/scan%2F{name}")
+        self.assertEqual(spectral.status_code, 200)
+        self.assertIn(name, spectral.headers['content-disposition'])
+        self.assertTrue(spectral.text.startswith('window_index,window_start_sample,window_end_sample,'))
+        self.assertEqual(len(spectral.text.splitlines()), 1)
         outside=Path(self.temp.name)/'outside.json';outside.write_text('{}')
         (Path(self.temp.name)/job['id']/'scan'/'escape.json').symlink_to(outside)
         for name in ['scan/escape.json','scan/%2e%2e/%2e%2e/outside.json','scan%5c..%5coutside.json']:

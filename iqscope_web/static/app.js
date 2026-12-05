@@ -823,6 +823,13 @@ async function showScan(result,jobId){
   const c=result.coverage;
   $('scan-summary').textContent=`${labels[result.status] || result.status} · ${result.windows.length}/${result.window_budget} fenêtres · plage IQ lue [${c.start_sample}, ${c.end_sample}) · ${c.unvisited_tail_samples} échantillons non parcourus en fin de source.${result.error?' '+result.error:''}`;
   $('scan-download').href=`/api/jobs/${jobId}/artifacts/${encodeURIComponent('scan/scan-report.json')}`;$('scan-download').download='scan-report.json';
+  const spectral = $('scan-spectral-download');
+  spectral.hidden = !result.spectral_measurements_artifact;
+  if (spectral.hidden) spectral.removeAttribute('href');
+  else {
+    spectral.href = `/api/jobs/${jobId}/artifacts/${encodeURIComponent('scan/' + result.spectral_measurements_artifact)}`;
+    spectral.download = result.spectral_measurements_artifact;
+  }
   const list=$('scan-window-list');list.replaceChildren();
   async function inspect(window){
     const report=await api(`/api/jobs/${jobId}/artifacts/${encodeURIComponent('scan/'+window.report_artifact)}`,undefined,'GET');

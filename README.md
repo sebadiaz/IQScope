@@ -60,7 +60,8 @@ and preserves per-window reports and exports. The UI can stop between windows;
 both UI and CLI can resume in a new pass. A chronological CRC-rechecked catalogue
 groups estimated ADS-B, AIS, AX.25 and supported LoRa PHY events across overlaps,
 with source-window references, family filters and exact byte downloads. Grouping
-is heuristic; it does not establish a count of unique physical packets.
+is heuristic; it does not establish a count of unique physical packets. The scan
+also exports detected spectral bands to CSV with their source-window ranges.
 See [automatic IQ file traversal](docs/IQ_FILE_SCAN.md).
 
 AIS GMSK reception now searches channels automatically and checks HDLC/FCS before

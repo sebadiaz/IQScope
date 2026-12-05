@@ -68,9 +68,40 @@ def main():
                 expect(page.get_by_role('button',name='Analyser l’extrait NOAA-15 (SARSAT-7) PDS')).to_be_visible()
                 expect(page.locator('#dataset-list .recording').first).to_contain_text('250 kéch/s')
                 page.get_by_role('button',name='Fermer le catalogue').click()
+                import numpy as np
+                with tempfile.TemporaryDirectory() as directory:
+                    raw = Path(directory) / 'spectral-scan.cf32'
+                    fs = 24000
+                    t = np.arange(12000) / fs
+                    rng = np.random.default_rng(42)
+                    noise = .05 * (rng.normal(size=len(t)) + 1j*rng.normal(size=len(t)))
+                    (np.exp(2j*np.pi*4200*t) + noise).astype('<c8').tofile(raw)
+                    previous_rate = page.locator('#file-rate').input_value()
+                    previous_seconds = page.locator('#seconds').input_value()
+                    previous_limit = page.locator('#scan-limit').input_value()
+                    page.locator('#iq-file').set_input_files(str(raw))
+                    page.locator('#file-rate').fill(str(fs))
+                    page.locator('#seconds').fill('0.2')
+                    page.locator('#scan-limit').fill('2')
+                    page.locator('#auto-scan').check()
+                    page.get_by_role('button', name='Analyser automatiquement').click()
+                    expect(page.locator('.scan-window-row')).to_have_count(2, timeout=30000)
+                    with page.expect_download() as scan_download:
+                        page.get_by_role('link', name='Télécharger les mesures spectrales du parcours (CSV)').click()
+                    with Path(scan_download.value.path()).open(newline='') as stream:
+                        rows = list(csv.DictReader(stream))
+                    assert {r['window_index'] for r in rows} == {'1', '2'}
+                    assert {r['window_start_sample'] for r in rows} == {'0', '2400'}
+                    assert all(r['frequency_hz'] == '' for r in rows)
+                    for index in ('1', '2'):
+                        assert any(abs(float(r['offset_hz']) - 4200) < 100
+                                   for r in rows if r['window_index'] == index)
+                    page.locator('#auto-scan').uncheck()
+                    page.locator('#file-rate').fill(previous_rate)
+                    page.locator('#seconds').fill(previous_seconds)
+                    page.locator('#scan-limit').fill(previous_limit)
                 # Published ADS-B messages on independent synthetic PPM IQ.
                 from test_adsb_fields import reference_aircraft_iq
-                import numpy as np
                 with tempfile.TemporaryDirectory() as adsb_directory:
                     adsb_path = Path(adsb_directory)/'aircraft.cf32'
                     reference_aircraft_iq().astype('<c8').tofile(adsb_path)
