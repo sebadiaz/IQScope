@@ -6,7 +6,7 @@ from pathlib import Path
 
 import numpy as np
 from scipy import ndimage, signal
-from iqscope_decoders import analog_trials, capabilities, decode_adsb
+from iqscope_decoders import analog_trials, ssb_trials, capabilities, decode_adsb
 from iqscope_formats import read_wave_iq, read_sdriq
 from iqscope_iq_windows import read_iq_window
 from iqscope_rtl433 import search_rtl433
@@ -78,6 +78,7 @@ def analyze_channel(x, fs, item, out, index):
     item['measurements'] = {'envelope_variation': cv, 'frequency_deviation_p90_hz': deviation,
                             'channel_sample_rate': rate}
     trials = analog_trials(y, rate, item['measurements'], item['bandwidth_hz'], out, index)
+    trials += ssb_trials(y, rate, item, out, index)
     item['hypotheses'] = ([{'family': trial['family'], 'confidence': 'heuristic'} for trial in trials]
                           or [{'family': 'unknown', 'confidence': 'unresolved'}])
     item['status'] = 'unresolved'

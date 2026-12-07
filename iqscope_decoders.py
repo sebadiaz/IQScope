@@ -29,6 +29,7 @@ CAPABILITIES = (
     Capability('psk_generic', 'BPSK / QPSK / 8-PSK', 'rectangular BPSK/QPSK/8-PSK or bounded RRC BPSK/QPSK; blind carrier/phase/clock, narrowband or four spectral trials', 'phase clusters and timing only; ambiguous rotation/mapping, no protocol or CRC'),
     Capability('rtl433', 'OOK / FSK sensors', 'optional external rtl_433 on PATH; default device set, bounded automatic channel trials', 'external integrity claims only; no independent IQScope CRC'),
     Capability('lora_preamble', 'LoRa PHY (partial)', 'centered BW125/250/500kHz SF7–12 preamble/header; CR4/5–4/8 SF7–10 payload, at most 64 symbols', 'header 5-bit checksum and supported payload CRC16; no LoRaWAN interpretation or authenticity'),
+    Capability('analog_ssb', 'BLU / SSB USB et LSB', 'two edge-based suppressed-carrier listening hypotheses for detected narrowband IQ; 300–3000 Hz audio; no carrier recovery', 'unvalidated audio candidates; edge-derived tuning can shift or truncate speech, no sideband or transmitter identification'),
     Capability('analog_fm', 'FM', 'mono audio candidate, 75 us de-emphasis', 'unvalidated'),
     Capability('analog_am', 'AM', 'envelope audio candidate, carrier-present AM only', 'unvalidated'),
     Capability('ofdm_cp', 'Cyclic-prefix / OFDM evidence', 'bounded periodic guard correlation; integer useful/guard lengths; no protocol classification or payload', 'heuristic structural evidence only; no CRC'),
@@ -86,6 +87,51 @@ def analog_trials(y, rate, measurements, bandwidth, out, index):
                            'status': 'unvalidated_candidate', 'audio': filename, 'evidence': []})
     return trials
 
+
+
+def ssb_trials(y, rate, band, out, index):
+    """Produce both sideband listening hypotheses from observed band edges.
+
+    Power quantiles estimate the lowest transmitted audio frequency, not a measured
+    suppressed carrier. No inference of sideband or speech is made.
+    """
+    bandwidth = band['bandwidth_hz']
+    if not 800 <= bandwidth <= 6500 or len(y) < rate*.1 or rate < 10000:
+        return []
+    original_length = len(y)
+    y = np.asarray(y[:min(original_length, int(rate*10), 480000)])
+    frequencies, power = signal.welch(y, rate, nperseg=min(4096, len(y)), return_onesided=False)
+    order = np.argsort(frequencies)
+    frequencies, power = frequencies[order], power[order]
+    total = float(np.sum(power))
+    if not np.isfinite(total) or total <= 1e-20:
+        return []
+    cumulative = np.cumsum(power)/total
+    low, high = np.interp([.01, .99], cumulative, frequencies)
+    center = band['offset_hz']
+    hypotheses = [('USB', low-300), ('LSB', high+300)]
+    taps = signal.firwin(257, 1350, fs=rate)
+    audio_center = 1650
+    time = np.arange(len(y))/rate
+    trials = []
+    for side, carrier in hypotheses:
+        if abs(carrier)+3000 >= rate/2:
+            continue
+        direction = 1 if side == 'USB' else -1
+        # Isolate only the requested 300–3000 Hz side of the assumed carrier.
+        kernel = taps*np.exp(2j*np.pi*direction*audio_center*(np.arange(len(taps))-(len(taps)-1)/2)/rate)
+        shifted = y*np.exp(-2j*np.pi*carrier*time)
+        isolated = signal.fftconvolve(shifted, kernel, mode='same')
+        audio = isolated.real
+        filename = write_audio(audio, rate, out, f'signal-{index:03d}-ssb-{side.lower()}-candidate.wav')
+        if filename:
+            trials.append(dict(decoder='analog_ssb', family=f'BLU {side}', status='unvalidated_candidate',
+                audio=filename, evidence=[], parameters=dict(sideband=side, audio_passband_hz=[300, 3000],
+                carrier_offset_from_iq_hz=float(center+carrier),
+                analyzed_seconds=len(y)/rate, duration_limited=len(y)<original_length,
+                carrier_basis='channel_power_quantile_assuming_300_hz_low_audio',
+                warning='carrier and sideband are hypotheses; pitch and intelligibility are not verified')))
+    return trials
 
 def decode_adsb(x, fs, max_candidates=2000, max_frames=100):
     """Envelope PPM receiver for clean DF17/18 captures. No general Mode S claim.

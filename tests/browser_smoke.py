@@ -225,6 +225,25 @@ def main():
                     assert latest['position_integrity_pair']['members']['even']['nic_category']==9
                     page.screenshot(path='browser-artifacts/adsb-cpr-integrity.png', full_page=True)
                     page.locator('#file-rate').fill(previous_rate)
+                # Synthetic SSB IQ: both unvalidated listening hypotheses are accessible.
+                from test_ssb import fixture as ssb_fixture
+                with tempfile.TemporaryDirectory() as ssb_directory:
+                    ssb_path = Path(ssb_directory)/'ssb.cf32'
+                    ssb_iq, ssb_rate = ssb_fixture('USB')
+                    ssb_iq.astype('<c8').tofile(ssb_path)
+                    previous_rate = page.locator('#file-rate').input_value()
+                    page.locator('#iq-file').set_input_files(str(ssb_path))
+                    page.locator('#file-rate').fill(str(ssb_rate))
+                    page.get_by_role('button',name='Analyser automatiquement').click()
+                    expect(page.locator('#status-text')).to_have_text(re.compile('^Analyse terminée'),timeout=60000)
+                    page.locator('#signal-list details').first.locator('summary').click()
+                    expect(page.locator('.trial').filter(has_text='BLU USB')).to_have_count(1)
+                    expect(page.locator('.trial').filter(has_text='BLU LSB')).to_have_count(1)
+                    expect(page.locator('.ssb-tuning').first).to_contain_text('non vérifiées')
+                    with page.expect_download() as downloaded:
+                        page.locator('.trial').filter(has_text='BLU USB').get_by_role('link', name='Télécharger cet audio candidat').click()
+                    assert Path(downloaded.value.path()).read_bytes()[:4] == b'RIFF'
+                    page.locator('#file-rate').fill(previous_rate)
                 # RS41 prototype: published on-air bytes on synthetic Gaussian-FSK.
                 from test_rs41 import fixture as rs41_fixture,WIRE as RS41_WIRE
                 with tempfile.TemporaryDirectory() as rs41_directory:

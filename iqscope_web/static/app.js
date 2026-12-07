@@ -238,9 +238,15 @@ function showReport(report, jobId, artifactPrefix='') {
     for(const trial of sig.decoder_trials) {
       const row=element('div',undefined,'trial');
       row.append(element('p',`${trial.family} · audio candidat, non validé`));
+      if (trial.decoder === 'analog_ssb') row.append(element('p', `Porteuse supposée ${trial.parameters.carrier_offset_from_iq_hz.toFixed(1)} Hz du centre IQ · réglage estimé à partir du spectre du canal ; hauteur audio et bande latérale non vérifiées.`, 'hint ssb-tuning'));
+      if (trial.decoder === 'analog_ssb' && trial.parameters.duration_limited) row.append(element('p', `Audio limité aux ${trial.parameters.analyzed_seconds.toFixed(2)} premières secondes du canal.`, 'hint'));
       const audio=element('audio');audio.controls=true;audio.preload='none';
       audio.src=`/api/jobs/${jobId}/artifacts/${encodeURIComponent(artifactPrefix+trial.audio)}`;
-      row.append(audio);content.append(row);
+      row.append(audio);
+      if (trial.decoder === 'analog_ssb') {
+        const link=element('a','Télécharger cet audio candidat');link.href=audio.src;link.download=trial.audio;row.append(link);
+      }
+      content.append(row);
     }
     details.append(content);list.append(details);
   }

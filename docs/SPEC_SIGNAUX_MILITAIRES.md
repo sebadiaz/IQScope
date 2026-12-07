@@ -12,7 +12,7 @@ Pour chaque résultat, distinguer détection, caractéristiques mesurées, modul
 
 | Famille | Exigence cible | État indicatif dans le dépôt |
 |---|---|---|
-| AM, FM, BLU/SSB, CW/OOK | Détection et essai de démodulation audio ; bandes latérales USB et LSB distinctes ; CW avec hypothèses de vitesse | AM, FM et CW existent sous conditions ; BLU à développer. Voir README pour les limites. |
+| AM, FM, BLU/SSB, CW/OOK | Détection et essai de démodulation audio ; bandes latérales USB et LSB distinctes ; CW avec hypothèses de vitesse | AM, FM et CW existent sous conditions ; écoutes BLU candidates USB/LSB, réglage de porteuse estimé. Voir SSB.md pour les limites. |
 | FSK, MFSK, MSK, GMSK | Estimer nombre de tons, déviation, cadence et incertitudes ; récupérer des symboles lorsqu'un profil est suffisamment déterminé | Des chaînes FSK/GMSK spécialisées existent ; la couverture générale de toutes les variantes reste à construire. |
 | BPSK, QPSK, 8-PSK | Essais automatiques, constellation, synchronisation, symboles et bits candidats ; gérer les ambiguïtés de rotation/conjugaison/mapping | Des essais PSK existent ; 8-PSK rectangulaire limitée, RRC 8-PSK non validée. Voir PSK.md. |
 | QAM | Étendre les essais aux ordres de constellation pertinents, distinguer EVM, mapping et validation | 16-QAM candidate existe ; les autres ordres exigent leurs propres essais. Voir QAM16.md. |
