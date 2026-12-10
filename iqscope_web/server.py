@@ -3,6 +3,8 @@ from concurrent.futures import ThreadPoolExecutor
 from contextlib import asynccontextmanager
 from copy import deepcopy
 import json
+import io
+import re
 import math
 import shutil
 from typing import Annotated, Literal
@@ -55,6 +57,11 @@ class ScanSelectionFilters(BaseModel):
 class ScanSelectionRequest(BaseModel):
     event_ids: list[Annotated[str, Field(pattern=r'^event-[0-9]{4}$')]] = Field(min_length=1, max_length=128)
     filters: ScanSelectionFilters = Field(default_factory=ScanSelectionFilters)
+
+
+class SSBTuneRequest(BaseModel):
+    artifact: str = Field(max_length=100)
+    delta_hz: float = Field(ge=-1000, le=1000, allow_inf_nan=False)
 
 
 class LiveAnalysisRequest(BaseModel):
@@ -147,7 +154,7 @@ def create_app(root=None):
         response = await call_next(request)
         response.headers['X-Content-Type-Options'] = 'nosniff'
         response.headers['Referrer-Policy'] = 'no-referrer'
-        response.headers['Content-Security-Policy'] = "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; media-src 'self'; connect-src 'self'; object-src 'none'; frame-ancestors 'none'"
+        response.headers['Content-Security-Policy'] = "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; media-src 'self' blob:; connect-src 'self'; object-src 'none'; frame-ancestors 'none'"
         return response
 
     @app.get('/api/datasets')
@@ -314,6 +321,40 @@ def create_app(root=None):
             raise HTTPException(400, str(error)) from error
         return Response(data, media_type='application/zip',
                         headers={'Content-Disposition': 'attachment; filename="scan-selection.zip"'})
+
+    @app.post('/api/jobs/{job_id}/ssb-tune')
+    def tune_ssb(job_id: str, body: SSBTuneRequest):
+        # Only a generated SSB WAV from this job or an inspected scan window.
+        match = re.fullmatch(r'(?:scan/window-[0-9]{3}/)?signal-[0-9]{3}-ssb-(usb|lsb)-candidate\.wav', body.artifact)
+        if match is None:
+            raise HTTPException(400, 'Invalid SSB artifact')
+        with service.lock:
+            job = service.jobs.get(job_id)
+            if job is None:
+                raise HTTPException(404, 'Job not found')
+            if job['status'] != 'completed':
+                raise HTTPException(409, 'Wait for the analysis to finish')
+        root = (service.root/job_id).resolve()
+        path = (root/body.artifact).resolve()
+        if not path.is_relative_to(root) or not path.is_file():
+            raise HTTPException(404, 'SSB candidate not found')
+        from scipy.io import wavfile
+        from scipy import signal
+        import numpy as np
+        try:
+            fs, audio = wavfile.read(path)
+            if fs != 48000 or audio.ndim != 1 or audio.dtype != np.int16 or not 1 <= len(audio) <= 480100:
+                raise ValueError('Invalid SSB audio')
+            # Increasing assumed carrier lowers USB audio and raises LSB audio.
+            shift = -body.delta_hz if match.group(1) == 'usb' else body.delta_hz
+            analytic = signal.hilbert(audio.astype(np.float64))
+            shifted = np.real(analytic*np.exp(2j*np.pi*shift*np.arange(len(audio))/fs))
+            wav = io.BytesIO()
+            wavfile.write(wav, fs, np.clip(np.rint(shifted), -32768, 32767).astype('<i2'))
+        except (ValueError, OSError) as error:
+            raise HTTPException(400, 'Invalid SSB audio') from error
+        return Response(wav.getvalue(), media_type='audio/wav',
+                        headers={'Content-Disposition': 'attachment; filename="ssb-ajustee.wav"'})
 
     @app.get('/api/jobs/{job_id}/artifacts/{name:path}')
     def artifact(job_id: str, name: str):

@@ -46,6 +46,49 @@ class WebTests(unittest.IsolatedAsyncioTestCase):
             await asyncio.sleep(.03)
         self.fail('Analysis did not finish')
 
+    async def test_ssb_tuning_preserves_duration_and_shifts_both_sidebands(self):
+        from scipy.io import wavfile
+        from scipy import signal
+        self.app.state.service.jobs['tune-test'] = dict(status='completed', result={})
+        root = Path(self.temp.name)/'tune-test'
+        root.mkdir()
+        fs = 48000
+        time = np.arange(fs)/fs
+        data = np.rint(16000*np.cos(2*np.pi*1000*time)).astype('<i2')
+        for side, expected in [('usb', 900), ('lsb', 1100)]:
+            name = f'signal-001-ssb-{side}-candidate.wav'
+            wavfile.write(root/name, fs, data)
+            response = await self.client.post('/api/jobs/tune-test/ssb-tune', headers=HEADERS,
+                                              json={'artifact': name, 'delta_hz': 100})
+            self.assertEqual(response.status_code, 200)
+            rate, actual = wavfile.read(io.BytesIO(response.content))
+            self.assertEqual((rate, len(actual)), (fs, len(data)))
+            frequencies, power = signal.welch(actual, rate, nperseg=rate)
+            self.assertAlmostEqual(frequencies[np.argmax(power)], expected, delta=1)
+            # Zero always starts from the original candidate, not the previous correction.
+            response = await self.client.post('/api/jobs/tune-test/ssb-tune', headers=HEADERS,
+                                              json={'artifact': name, 'delta_hz': 0})
+            _, unchanged = wavfile.read(io.BytesIO(response.content))
+            np.testing.assert_array_equal(unchanged, data)
+        window = root/'scan'/'window-001'
+        window.mkdir(parents=True)
+        wavfile.write(window/'signal-001-ssb-usb-candidate.wav', fs, data)
+        response = await self.client.post('/api/jobs/tune-test/ssb-tune', headers=HEADERS,
+            json={'artifact': 'scan/window-001/signal-001-ssb-usb-candidate.wav', 'delta_hz': -100})
+        self.assertEqual(response.status_code, 200)
+        _, shifted = wavfile.read(io.BytesIO(response.content))
+        frequencies, power = signal.welch(shifted, fs, nperseg=fs)
+        self.assertAlmostEqual(frequencies[np.argmax(power)], 1100, delta=1)
+        for name, correction, expected_status in [('../secret.wav', 0, 400),
+                ('signal-001-ssb-usb-candidate.wav', 1001, 422),
+                ('signal-002-ssb-usb-candidate.wav', 0, 404)]:
+            response = await self.client.post('/api/jobs/tune-test/ssb-tune', headers=HEADERS,
+                                              json={'artifact': name, 'delta_hz': correction})
+            self.assertEqual(response.status_code, expected_status)
+        response = await self.client.post('/api/jobs/tune-test/ssb-tune',
+            json={'artifact': 'signal-001-ssb-usb-candidate.wav', 'delta_hz': 0})
+        self.assertEqual(response.status_code, 403)
+
     async def test_ui_and_decoder_inventory(self):
         page = (await self.client.get('/'))
         self.assertEqual(page.status_code,200)

@@ -6,6 +6,7 @@ let lastLiveAnalysis = null, lastLiveSpectrumSession = null;
 let currentLiveSession=null,liveHistorySession=null,liveHistoryRevision=-1;
 let ax25HistorySession=null,ax25HistoryRevision=-1;
 let currentFileWindow=null;
+const ssbAudioURLs = new Set();
 let activeScan=null,activeScanJob=null;
 let currentSpectrum = null, waterfallRows = [], selectedSignal = null, signals = [];
 let center = 0, sampleRate = 0, lastSnapshot = 0, lastLiveSample = -1, reportJob = null;
@@ -179,6 +180,8 @@ function signalMeasurementsCSV(report) {
 }
 
 function showReport(report, jobId, artifactPrefix='') {
+  for (const url of ssbAudioURLs) URL.revokeObjectURL(url);
+  ssbAudioURLs.clear();
   renderSystemSummary(report);
   $('analysis-plots').hidden=false;
   $('file-window-info').hidden=!report.source_window;
@@ -245,6 +248,28 @@ function showReport(report, jobId, artifactPrefix='') {
       row.append(audio);
       if (trial.decoder === 'analog_ssb') {
         const link=element('a','Télécharger cet audio candidat');link.href=audio.src;link.download=trial.audio;row.append(link);
+        const label=element('label','Correction de porteuse (Hz)');
+        const input=element('input');input.type='number';input.min='-1000';input.max='1000';input.step='1';input.value='0';input.className='ssb-correction';label.append(input);
+        const button=element('button','Appliquer la correction','secondary ssb-apply');button.type='button';
+        const note=element('p','La correction décale l’audio déjà filtré. Les fréquences coupées par le filtre initial restent absentes.','hint');
+        let currentURL=null;
+        button.onclick=async()=>{
+          const delta=Number(input.value);
+          if(input.value.trim()==='' || !Number.isFinite(delta) || delta < -1000 || delta > 1000){status('Choisir une correction entre −1000 et +1000 Hz.','error');return;}
+          button.disabled=true;
+          try {
+            const response=await fetch(`/api/jobs/${jobId}/ssb-tune`,{method:'POST',headers:{'X-IQScope':'local','Content-Type':'application/json'},body:JSON.stringify({artifact:artifactPrefix+trial.audio,delta_hz:delta})});
+            if(!response.ok){const error=await response.json();throw new Error(typeof error.detail==='string'?error.detail:'Correction impossible.');}
+            const blob=await response.blob();
+            if (!row.isConnected) return;
+            const nextURL=URL.createObjectURL(blob);
+            if(currentURL){URL.revokeObjectURL(currentURL);ssbAudioURLs.delete(currentURL);}
+            currentURL=nextURL;ssbAudioURLs.add(nextURL);audio.src=nextURL;link.href=nextURL;link.download='ssb-ajustee.wav';
+            note.textContent=`Correction appliquée : ${delta} Hz. Audio déjà filtré ; les fréquences coupées restent absentes.`;
+          }catch(error){status(error.message,'error');}
+          finally{button.disabled=false;}
+        };
+        row.append(label,button,note);
       }
       content.append(row);
     }

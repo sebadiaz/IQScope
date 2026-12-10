@@ -25,3 +25,13 @@ transformation de Hilbert et translation, et comparent l’audio récupéré au
 signal attendu pour la porteuse supposée. Ces tests vérifient les deux voies,
 les exports et les limites de durée ; aucune capture RF ou réception SDR
 matérielle n’est encore validée pour ce mode.
+
+## Réglage fin
+
+Dans chaque carte USB ou LSB, une correction de porteuse de −1000 à
++1000 Hz peut être appliquée à l'audio candidat, puis téléchargée. Une
+correction positive abaisse les fréquences audio USB et augmente celles
+LSB. La correction est appliquée au WAV de cette fenêtre, y compris pour
+un instantané SDR ou une fenêtre de scan. Elle décale l'audio déjà filtré :
+elle ne restitue pas les fréquences éliminées par le filtre initial. Chaque
+application repart de l'audio candidat d'origine ; elle ne s'accumule pas.

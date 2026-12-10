@@ -243,6 +243,13 @@ def main():
                     with page.expect_download() as downloaded:
                         page.locator('.trial').filter(has_text='BLU USB').get_by_role('link', name='Télécharger cet audio candidat').click()
                     assert Path(downloaded.value.path()).read_bytes()[:4] == b'RIFF'
+                    ssb_card = page.locator('.trial').filter(has_text='BLU USB')
+                    ssb_card.locator('.ssb-correction').fill('100')
+                    ssb_card.get_by_role('button',name='Appliquer la correction').click()
+                    expect(ssb_card).to_contain_text('Correction appliquée : 100 Hz',timeout=30000)
+                    with page.expect_download() as tuned:
+                        ssb_card.get_by_role('link', name='Télécharger cet audio candidat').click()
+                    assert Path(tuned.value.path()).read_bytes()[:4] == b'RIFF'
                     page.locator('#file-rate').fill(previous_rate)
                 # RS41 prototype: published on-air bytes on synthetic Gaussian-FSK.
                 from test_rs41 import fixture as rs41_fixture,WIRE as RS41_WIRE
