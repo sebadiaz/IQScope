@@ -1,4 +1,5 @@
 """Bounded automatic IQ file traversal; each decoder window stays independent."""
+import csv
 import json
 import math
 import os
@@ -7,6 +8,31 @@ from pathlib import Path
 from iqscope_formats import MAX_SAMPLES
 from iqscope_iq_windows import iq_source_info
 from iqscope_scan_events import CRC_DECODERS,ScanEventCatalogue
+
+
+SPECTRAL_ARTIFACT = 'scan-spectral-measurements.csv'
+SPECTRAL_COLUMNS = ('window_index', 'window_start_sample', 'window_end_sample',
+                    'window_start_seconds', 'window_end_seconds', 'sample_rate_hz',
+                    'center_frequency_hz', 'id', 'offset_hz', 'frequency_hz',
+                    'bandwidth_hz', 'band_low_offset_hz', 'band_high_offset_hz',
+                    'spectral_contrast_db', 'status', 'envelope_variation',
+                    'frequency_deviation_p90_hz', 'channel_sample_rate_hz',
+                    'interpretation_status')
+
+
+def spectral_rows(report, index, start, end):
+    fs = report['sample_rate']
+    center = report['center_frequency_hz'] or None
+    for band in report['signals']:
+        offset = band['offset_hz']
+        low, high = band['band_edges_hz']
+        measurements = band.get('measurements') or {}
+        yield (index, start, end, start/fs, end/fs, fs, center,
+               band['id'], offset, center + offset if center is not None else None,
+               band['bandwidth_hz'], low, high, band['spectral_snr_db'],
+               band['status'], measurements.get('envelope_variation'),
+               measurements.get('frequency_deviation_p90_hz'),
+               measurements.get('channel_sample_rate'), report.get('interpretation_status'))
 
 
 def plan_windows(total, start, width, limit):
@@ -44,11 +70,12 @@ def scan_file(path,out,sample_rate=None,seconds=10,start_seconds=0,start_sample=
         raise ValueError('Choose an empty scan output directory')
     out.mkdir(parents=True,exist_ok=True)
     catalogue=ScanEventCatalogue(fs,info['center_frequency_hz'])
+    spectral_measurements = []
     result=dict(schema_version='0.1',source_kind='iq_file_scan',source=str(path),
         sample_rate=fs,center_frequency_hz=info['center_frequency_hz'],total_samples=total,
         start_sample=start,window_sample_limit=width,step_samples=width//2,
         requested_window_seconds=seconds,window_budget=max_windows,windows=[],
-        status='running',next_start_sample=start,
+        status='running',next_start_sample=start,spectral_measurements_artifact=SPECTRAL_ARTIFACT,
         limitations=['IQ read coverage only; each decoder has its own duration, candidate and frame budgets.',
                      'Overlapping windows can repeat packet observations; counts are not unique packets.',
                      'No cross-window DSP, connection state or application reassembly.'])
@@ -59,6 +86,12 @@ def scan_file(path,out,sample_rate=None,seconds=10,start_seconds=0,start_sample=
         result['event_catalogue']['total_samples']=total
         result['event_catalogue']['report_artifact']='scan-events.json'
         catalogue.write(out,result['event_catalogue'])
+        spectral_pending = out / (SPECTRAL_ARTIFACT + '.tmp')
+        with spectral_pending.open('w', encoding='utf-8', newline='') as stream:
+            writer = csv.writer(stream)
+            writer.writerow(SPECTRAL_COLUMNS)
+            writer.writerows(spectral_measurements)
+        os.replace(spectral_pending, out / SPECTRAL_ARTIFACT)
         end=result['windows'][-1]['end_sample'] if result['windows'] else start
         result['coverage']=dict(start_sample=start,end_sample=end,read_samples=end-start,
             unvisited_prefix_samples=start,unvisited_tail_samples=total-end,
@@ -85,6 +118,7 @@ def scan_file(path,out,sample_rate=None,seconds=10,start_seconds=0,start_sample=
             result['status']='failed_window';result['error']=str(error)
             result['next_start_sample']=position;break
         catalogue.observe(report,index,directory)
+        spectral_measurements.extend(spectral_rows(report,index,position,end))
         observations=sum(len(t.get('frames',[])) for t in report['wideband_trials'] if t['decoder'] in CRC_DECODERS)
         limits=[dict(decoder=t['decoder'],budget_exhausted=bool(t.get('budget_exhausted')),
                      duration_limited=bool(t.get('duration_limited')))

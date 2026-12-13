@@ -1,3 +1,4 @@
+import csv
 import io
 import json
 from pathlib import Path
@@ -66,6 +67,59 @@ class ScanTests(unittest.TestCase):
         self.assertEqual(result['status'],'cancelled')
         self.assertEqual(result['coverage']['read_samples'],0)
         self.assertEqual(result['next_start_sample'],0)
+        with (self.root/'empty'/result['spectral_measurements_artifact']).open(newline='') as stream:
+            reader = csv.DictReader(stream)
+            self.assertEqual(reader.fieldnames[0], 'window_index')
+            self.assertEqual(list(reader), [])
+
+    def test_spectral_csv_exports_completed_windows_and_preserves_unknown_frequency(self):
+        stop = threading.Event()
+
+        def bands(*args, **kwargs):
+            report = lightweight_analyzer(*args, **kwargs)
+            report['signals'] = [
+                dict(id=1, offset_hz=-4400, bandwidth_hz=600, band_edges_hz=[-4700, -4100],
+                     spectral_snr_db=24, status='budget_deferred'),
+                dict(id=2, offset_hz=0, bandwidth_hz=200, band_edges_hz=[-100, 100],
+                     spectral_snr_db=14, status='unresolved',
+                     measurements=dict(envelope_variation=0, channel_sample_rate=2400)),
+            ]
+            return report
+
+        def progress(value):
+            if value['completed_windows'] == 2:
+                stop.set()
+
+        for center in (0, 100_000_000):
+            with self.subTest(center=center):
+                stop.clear()
+                source = self.root / f'capture-{center}.sigmf-data'
+                source.write_bytes(self.path.read_bytes())
+                source.with_suffix('.sigmf-meta').write_text(json.dumps({
+                    'global': {'core:datatype': 'cf32_le', 'core:sample_rate': 24000},
+                    'captures': [{'core:sample_start': 0, 'core:frequency': center}],
+                }))
+                out = self.root / str(center)
+                result = scan_file(source, out, seconds=.1, start_sample=2400,
+                                   cancel_event=stop, on_progress=progress, analyzer=bands)
+                self.assertEqual(result['status'], 'cancelled')
+                with (out / result['spectral_measurements_artifact']).open(newline='') as stream:
+                    rows = list(csv.DictReader(stream))
+                self.assertEqual([(r['window_index'], r['window_start_sample'], r['window_end_sample'], r['id'])
+                                  for r in rows], [('1','2400','4800','1'), ('1','2400','4800','2'),
+                                                   ('2','3600','6000','1'), ('2','3600','6000','2')])
+                self.assertEqual(float(rows[2]['window_start_seconds']), .15)
+                self.assertEqual(rows[0]['offset_hz'], '-4400')
+                if center:
+                    self.assertEqual(float(rows[0]['frequency_hz']), center - 4400)
+                    self.assertEqual(float(rows[0]['center_frequency_hz']), center)
+                else:
+                    self.assertEqual(rows[0]['frequency_hz'], '')
+                    self.assertEqual(rows[0]['center_frequency_hz'], '')
+                self.assertEqual(rows[0]['status'], 'budget_deferred')
+                self.assertEqual(rows[0]['channel_sample_rate_hz'], '')
+                self.assertEqual(rows[1]['envelope_variation'], '0')
+                self.assertEqual(rows[1]['channel_sample_rate_hz'], '2400')
 
     def test_decoder_failure_and_source_change_preserve_previous_checkpoint(self):
         calls=[]

@@ -42,6 +42,21 @@ Les observations CRC ne sont pas des paquets uniques. Une même émission
 peut apparaître dans plusieurs fenêtres recouvrantes ou voies de traitement.
 Aucun état DSP, liaison AX.25 ou réassemblage applicatif n'est propagé.
 
+## Mesures spectrales de la passe
+
+`scan-spectral-measurements.csv` rassemble les bandes détectées dans chaque
+fenêtre terminée. Chaque ligne donne la plage exacte dans le fichier source
+(indices début inclus et fin exclue, et secondes), la fréquence relative, la
+largeur, les bords, le contraste et, si disponibles, les mesures du canal.
+Le centre et la fréquence RF absolue restent vides si le centre est inconnu.
+Les bandes différées par le budget de décodage sont conservées.
+
+Les fenêtres recouvrantes ne sont pas dédupliquées : plusieurs lignes peuvent
+décrire la même émission. L’identifiant de bande est local à sa fenêtre.
+Le CSV est disponible dans l’interface et dans le dossier du CLI, y compris
+après une passe interrompue ; sans bande détectée, il contient seulement
+l’en-tête. Une reprise produit un CSV séparé.
+
 ## Catalogue chronologique des trames
 
 Le fichier `scan-events.csv` contient une ligne par événement regroupé, triée par
