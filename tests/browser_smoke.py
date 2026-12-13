@@ -55,7 +55,7 @@ def main():
                     assert float(row['offset_hz']) == band['offset_hz']
                     assert float(row['frequency_hz']) == demo_report['center_frequency_hz'] + band['offset_hz']
                     assert float(row['spectral_contrast_db']) == band['spectral_snr_db']
-                page.locator('.signal summary').last.click()
+                page.locator('.signal > summary').last.click()
                 assert page.locator('audio').count() >= 1
                 assert page.locator('#download').is_visible()
                 page.get_by_role('button',name='Voir les capacités').click()
@@ -236,7 +236,7 @@ def main():
                     page.locator('#file-rate').fill(str(ssb_rate))
                     page.get_by_role('button',name='Analyser automatiquement').click()
                     expect(page.locator('#status-text')).to_have_text(re.compile('^Analyse terminée'),timeout=60000)
-                    page.locator('#signal-list details').first.locator('summary').click()
+                    page.locator('#signal-list details').first.locator(':scope > summary').click()
                     expect(page.locator('.trial').filter(has_text='BLU USB')).to_have_count(1)
                     expect(page.locator('.trial').filter(has_text='BLU LSB')).to_have_count(1)
                     expect(page.locator('.ssb-tuning').first).to_contain_text('non vérifiées')
@@ -806,7 +806,7 @@ def main():
                     expect(page.locator('.ax25-link-text-candidate').first).to_contain_text('K2YYD-10 DE N2RQ-9')
                     expect(page.locator('.ax25-text')).to_have_count(0)
                     expect(page.locator('.aprs-position')).to_have_count(0)
-                    page.locator('#signal-list details').first.locator('summary').click()
+                    page.locator('#signal-list details').first.locator(':scope > summary').click()
                     expect(page.locator('.fm-ax25-signal')).to_be_visible()
                     response=page.request.get(urljoin(page.url,page.locator('#download').get_attribute('href')))
                     assert response.ok
@@ -931,6 +931,20 @@ def main():
                     assert page.locator('#metric-frames').inner_text()=='0'
                 expect(page.locator('#status-text')).to_have_text(re.compile('^Analyse terminée'),timeout=30000)
                 with tempfile.TemporaryDirectory() as directory:
+                    from test_tones import keypad
+                    wave = Path(directory)/'keys.wav'
+                    wavfile.write(wave,8000,keypad('52#').astype('float32'))
+                    page.locator('#iq-file').set_input_files(str(wave))
+                    page.get_by_role('button',name='Analyser automatiquement').click()
+                    page.locator('.tone-keys').wait_for(state='attached',timeout=30000)
+                    page.locator('.tone-scan summary').click(timeout=30000)
+                    expect(page.locator('.tone-keys')).to_contain_text('52#')
+                    expect(page.locator('.tone-summary-item')).to_contain_text('DTMF · 3')
+                    page.locator('.tone-events button').last.click()
+                    page.wait_for_function("document.querySelector('#audio-preview').currentTime > 0.2")
+                    with page.expect_download() as tones:
+                        page.locator('.tone-download').click()
+                    assert 'DTMF,#,' in Path(tones.value.path()).read_text()
                     from test_rtty import fixture as rtty_audio_fixture, TEXT as RTTY_AUDIO_TEXT
                     x,fs = rtty_audio_fixture(inverted=True)
                     audio = np.real(x*np.exp(2j*np.pi*1000*np.arange(len(x))/fs)).astype(np.float32)

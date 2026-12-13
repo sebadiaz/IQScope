@@ -5,6 +5,8 @@ initial live RTL-SDR adapter. DSP settings are selected automatically for the
 implemented decoder trials. This is version 0.5, an early implementation of the
 [broader technical plan](docs/SPECIFICATIONS_TECHNIQUES.md).
 
+[Détection automatique DTMF, ZVEI-1, CCIR et CTCSS et exemples WAV et IQ](docs/TONALITES.md)
+
 ## Start the interface
 
 Python 3.10+ is required. Linux is the initial target platform.

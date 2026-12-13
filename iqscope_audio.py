@@ -7,6 +7,7 @@ import subprocess
 import numpy as np
 from scipy import signal
 from scipy.io import wavfile
+from iqscope_tones import scan_tones
 from iqscope_cw import search_cw
 from iqscope_rtty import decode_rtty
 from iqscope_afsk import decode_afsk1200
@@ -77,10 +78,11 @@ def analyze_audio(path,out,seconds=20):
               'sample_rate':fs,'center_frequency_hz':None,'frequency_reference':'audio_hz',
               'analyzed_seconds':len(audio)/fs,'requested_seconds':seconds,
               'duration_scope':'At most the requested first audio seconds; source duration is not measured.',
-              'audio_artifact':'audio-preview.wav','signals':[],'wideband_trials':[cw,rtty,afsk,psk,psk_ax25,ao40,pocsag],
+              'tone_scan':scan_tones(audio), 'audio_artifact':'audio-preview.wav','signals':[],'wideband_trials':[cw,rtty,afsk,psk,psk_ax25,ao40,pocsag],
               'spectrum':{'frequency_hz':frequency.tolist(),'power_db':power_db.tolist()},
               'waterfall':{'power_db':waterfall.tolist(),'time_seconds':(starts/fs).tolist(),'sampled_windows':True},
-              'capabilities':[{'id':'pocsag','family':'POCSAG receiver audio','validation':'Exact batch sync, BCH(31,21) plus even parity; at most two corrected bits per complete message; no CRC'},
+              'capabilities':[{'id':'audio_tones','family':'DTMF / ZVEI-1 / CCIR / CTCSS','validation':'Tone and timing candidates only, no checksum'},
+                              {'id':'pocsag','family':'POCSAG receiver audio','validation':'Exact batch sync, BCH(31,21) plus even parity; at most two corrected bits per complete message; no CRC'},
                               {'id':'ao40_fec','family':'AO-40 FEC / DBPSK','validation':'Viterbi and two Reed-Solomon parity checks; no CRC'},
                               {'id':'psk_generic','family':'BPSK / QPSK receiver audio','validation':'phase/timing candidates; BPSK G3RUH AX.25 UI has separate CRC-16/X-25 checks'},
                               {'id':'cw_morse','family':'CW / Morse','validation':'timing candidates only; no checksum'},

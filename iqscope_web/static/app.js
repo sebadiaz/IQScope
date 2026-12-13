@@ -139,7 +139,12 @@ function renderSystemSummary(report) {
   };
   const candidates = (report.wideband_trials || []).filter(trial =>
     candidateNames[trial.decoder] && Array.isArray(trial.candidates) && trial.candidates.length);
-  if (!found.length && !candidates.length) return;
+  const tones = new Map();
+  const scans = [report.tone_scan, ...(report.signals || []).flatMap(s => s.decoder_trials.map(t => t.tone_scan))];
+  for (const scan of scans) {
+    for (const event of scan?.events || []) tones.set(event.system, (tones.get(event.system) || 0) + 1);
+  }
+  if (!found.length && !candidates.length && !tones.size) return;
   const section = element('section', undefined, 'system-summary');
   if (found.length) section.append(element('h3', 'Systèmes avec trames contrôlées'));
   if (found.length) section.append(element('p', 'Observations dans cette fenêtre. Les CRC contrôlent les données reçues et ne garantissent pas l’identité de l’émetteur.', 'hint'));
@@ -149,12 +154,15 @@ function renderSystemSummary(report) {
     list.append(element('li', `${name} · ${trial.frames.length} observation(s) · ${evidence}`, 'system-summary-item'));
   }
   if (found.length) section.append(list);
-  if (candidates.length) {
+  if (candidates.length || tones.size) {
     section.append(element('h3', 'Indices de modulation et de codage'));
     section.append(element('p', 'Hypothèses issues des essais dans cette fenêtre, sans identification confirmée du protocole. Plusieurs hypothèses peuvent concerner le même signal.', 'hint'));
     const candidatesList = element('ul');
     for (const trial of candidates) {
       candidatesList.append(element('li', `${candidateNames[trial.decoder]} · ${trial.candidates.length} candidat(s)`, 'system-candidate-item'));
+    }
+    for (const [system,count] of tones) {
+      candidatesList.append(element('li', system + ' · ' + count + ' détection(s) audio candidate(s)', 'tone-summary-item'));
     }
     section.append(candidatesList);
   }
@@ -177,6 +185,43 @@ function signalMeasurementsCSV(report) {
     return '"' + text.replace(/"/g, '""') + '"';
   };
   return [columns, ...rows].map(row => row.map(cell).join(',')).join('\r\n') + '\r\n';
+}
+
+function renderTones(parent, scan, player) {
+  if (!scan) return;
+  const panel = element('details', undefined, 'tone-scan');
+  panel.append(element('summary', 'Tonalités · ' + scan.events.length + ' détection(s) candidate(s)'));
+  panel.append(element('p', 'DTMF, ZVEI-1, CCIR et CTCSS · ' + scan.analyzed_seconds.toFixed(2) +
+    ' s analysées' + (scan.duration_limited ? ' (début uniquement)' : '') +
+    '. Temps relatifs au lecteur. Fréquences et durées estimées, sans contrôle d’intégrité.', 'hint'));
+  parent.append(panel);
+  if (!scan.events.length) return;
+  if (scan.omitted) panel.append(element('p', scan.omitted + ' détection(s) supplémentaires hors limite.', 'hint'));
+  const keys = scan.events.filter(e => e.system === 'DTMF').map(e => e.value).join('');
+  if (keys) panel.append(element('p','Touches DTMF dans l’ordre · ' + keys,'tone-keys'));
+  const save = element('button','Exporter les tonalités (CSV)','secondary tone-download');
+  save.type = 'button';
+  save.onclick = () => {
+    const rows = scan.events.map(e => [e.system, e.value, e.start_s, e.end_s, e.measured_hz.join(' ')].join(','));
+    downloadTextFile('tonalites-candidates.csv', ['system,value,start_s,end_s,measured_hz',...rows].join('\r\n'), 'text/csv;charset=utf-8');
+  };
+  panel.append(save);
+  const items = element('div', undefined, 'tone-events');
+  for (const e of scan.events) {
+    const button = element('button', '▶ ' + e.start_s.toFixed(2) + '–' + e.end_s.toFixed(2) + ' s · ' +
+      e.system + ' ' + e.value + (e.system === 'CTCSS' ? ' Hz' : '') + ' · ' + e.measured_hz.join(' / ') + ' Hz mesurés', 'secondary');
+    button.type = 'button';
+    button.onclick = async () => {
+      try {
+        player.currentTime = Math.max(0,e.start_s-.05);
+        await player.play();
+      } catch {
+        button.textContent = 'Lecture impossible · utiliser le lecteur audio';
+      }
+    };
+    items.append(button);
+  }
+  panel.append(items);
 }
 
 function showReport(report, jobId, artifactPrefix='') {
@@ -232,6 +277,8 @@ function showReport(report, jobId, artifactPrefix='') {
   for(const sig of signals) {
     const details=element('details',undefined,'signal'), summary=element('summary');
     summary.append(element('strong',formatFrequency(sig.frequency_hz)));
+    const toneSystems = new Set(sig.decoder_trials.flatMap(t => (t.tone_scan?.events || []).map(e => e.system)));
+    if (toneSystems.size) summary.append(element('span', [...toneSystems].join(' · '), 'tone-badge'));
     summary.append(element('span',`${(sig.bandwidth_hz/1000).toFixed(2)} kHz · ${sig.spectral_snr_db.toFixed(0)} dB de contraste`));
     details.append(summary);
     details.addEventListener('toggle',()=>{if(details.open){selectedSignal=sig.id;drawSpectrum();}});
@@ -246,6 +293,7 @@ function showReport(report, jobId, artifactPrefix='') {
       const audio=element('audio');audio.controls=true;audio.preload='none';
       audio.src=`/api/jobs/${jobId}/artifacts/${encodeURIComponent(artifactPrefix+trial.audio)}`;
       row.append(audio);
+      renderTones(row, trial.tone_scan, audio);
       if (trial.decoder === 'analog_ssb') {
         const link=element('a','Télécharger cet audio candidat');link.href=audio.src;link.download=trial.audio;row.append(link);
         const label=element('label','Correction de porteuse (Hz)');
@@ -378,8 +426,9 @@ function showReport(report, jobId, artifactPrefix='') {
     if(report.audio_artifact){
       const player=element('audio');player.id='audio-preview';player.controls=true;player.preload='none';
       player.src=`/api/jobs/${jobId}/artifacts/${encodeURIComponent(artifactPrefix+report.audio_artifact)}`;frameList.append(player);
+      renderTones(frameList, report.tone_scan, player);
     }
-    if(!(report.wideband_trials || []).some(t=>t.candidates?.length || t.messages?.length || t.frames?.length || t.images?.length))frameList.append(element('p','Aucun contenu décodé dans cet extrait.','hint'));
+    if(!report.tone_scan?.events.length && !(report.wideband_trials || []).some(t=>t.candidates?.length || t.messages?.length || t.frames?.length || t.images?.length))frameList.append(element('p','Aucun contenu décodé dans cet extrait.','hint'));
   }
   if(!audioPlot)frameList.append(element('h3',`Mode S / ADS-B · ${frames.length} paquet(s) CRC valide(s)`,'frames-title'));
   if(!audioPlot && sampleRate<2e6) frameList.append(element('p','Recherche ADS-B non applicable : il faut au moins 2 Méch/s.','hint'));

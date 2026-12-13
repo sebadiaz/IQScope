@@ -7,6 +7,7 @@ import math
 import numpy as np
 from scipy import signal
 from scipy.io import wavfile
+from iqscope_tones import scan_tones
 from iqscope_adsb import mode_s_remainder, enrich_adsb_frames
 
 
@@ -19,6 +20,7 @@ class Capability:
 
 
 CAPABILITIES = (
+    Capability('audio_tones','DTMF / ZVEI-1 / CCIR / CTCSS','first 20 seconds of FM and AM candidates or receiver audio','frequency and duration candidates only, no checksum or identity'),
     Capability('rs41_gfsk','RS41 / GFSK','4800-baud GFSK, 320/518-byte frames; declared sonde ID/counter, legacy GNSS position and velocity, raw measurements; four channels, ten seconds','every complete block payload CRC-16 and strict layout; sync/headers/RS parity excluded from CRC, no Reed-Solomon correction, calibrated PTU, UTC conversion or authentication'),
     Capability('sitor_b','SITOR-B / CCIR 476 / NAVTEX','automatic nominal 100-baud/170-Hz FSK, 4-of-7 words and five-symbol delayed copies; partial/complete NAVTEX framing and raw copy/text exports; four channels, forty seconds','constant-ratio and repeated-copy evidence only, no CRC/authentication; a single valid copy may recover an invalid one, conflicting valid copies remain erasures; no cross-window text assembly or ARQ'),
     Capability('rds_fm','FM / RDS','automatic 57-kHz biphase/DBPSK from FM IQ; declared PI, PTY/TP and partial 0A/0B PS, 2A/2B RadioText; two channels, ten seconds, 128 groups','four strict offset/CRC-10 checks per complete group and adjacent-group acquisition; no correction, authentication, cross-window state or full RDS/RDS2 application support'),
@@ -85,6 +87,11 @@ def analog_trials(y, rate, measurements, bandwidth, out, index):
         if filename:
             trials.append({'decoder': 'analog_am', 'family': 'AM or envelope-modulated signal',
                            'status': 'unvalidated_candidate', 'audio': filename, 'evidence': []})
+    for trial in trials:
+        # Use the actual preview clock, including any resampling approximation.
+        _, pcm = wavfile.read(Path(out)/trial['audio'], mmap=True)
+        preview = signal.resample_poly(pcm[:960006].astype(float)/32768, 1, 6)
+        trial['tone_scan'] = scan_tones(preview)
     return trials
 
 
